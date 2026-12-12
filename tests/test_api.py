@@ -20,6 +20,17 @@ def test_health_endpoint(client: TestClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_openapi_contains_valid_document_and_question_examples(
+    client: TestClient,
+) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+
+    document_example = schemas["DocumentIngestRequest"]["examples"][0]
+    question_example = schemas["QuestionRequest"]["examples"][0]
+    assert document_example["filename"].endswith((".md", ".txt"))
+    assert question_example["question"]
+
+
 def test_ingest_list_and_question_flow(client: TestClient) -> None:
     ingest_response = client.post(
         "/documents/ingest",
@@ -128,6 +139,11 @@ def test_delete_document_by_id(client: TestClient) -> None:
         "status": "deleted",
     }
     assert client.get("/documents").json() == []
+    search_response = client.post(
+        "/questions/ask",
+        json={"question": "How many annual leave days are available?"},
+    )
+    assert search_response.json()["has_matches"] is False
 
 
 def test_delete_unknown_document_returns_404(client: TestClient) -> None:

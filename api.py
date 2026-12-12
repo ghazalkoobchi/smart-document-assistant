@@ -4,18 +4,20 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
 
-from answering import answer_question
 from config import load_settings
-from document_reader import document_id_for, find_documents, search_documents
+from document_reader import document_id_for, find_documents
 from llm import (
     AnswerGenerator,
     LLMAuthenticationError,
+    LLMConfigurationError,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMTimeoutError,
     LLMUnavailableError,
 )
 from openai_provider import OpenAIResponsesGenerator
+from rag_service import RAGService
+from retrieval import InMemoryDocumentIndex
 from schemas import (
     DocumentIngestRequest,
     DocumentDeleteResponse,
@@ -48,6 +50,8 @@ def create_app(
     )
     app.state.documents_directory = documents_directory.resolve()
 
+    document_index = InMemoryDocumentIndex(app.state.documents_directory)
+
     if answer_generator is None:
         settings = load_settings()
         if settings.openai_api_key:
@@ -57,6 +61,7 @@ def create_app(
                 timeout_seconds=settings.openai_timeout_seconds,
             )
     app.state.answer_generator = answer_generator
+    app.state.rag_service = RAGService(document_index, answer_generator)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
@@ -85,6 +90,8 @@ def create_app(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="The document could not be saved.",
             ) from exc
+
+        app.state.rag_service.index_document(document_path)
 
         return IngestResponse(
             document_id=document_id_for(document_path),
@@ -133,6 +140,8 @@ def create_app(
                 detail="The document could not be deleted.",
             ) from exc
 
+        app.state.rag_service.remove_document(document_id)
+
         return DocumentDeleteResponse(
             document_id=document_id,
             filename=document_path.name,
@@ -145,10 +154,8 @@ def create_app(
         tags=["questions"],
     )
     def ask_question(request: QuestionRequest) -> QuestionResponse:
-        document_paths = find_documents(app.state.documents_directory)
-        results = search_documents(
+        results = app.state.rag_service.retrieve(
             question=request.question,
-            document_paths=document_paths,
             top_k=request.top_k,
         )
         matches = [
@@ -174,26 +181,16 @@ def create_app(
         tags=["questions"],
     )
     def answer_user_question(request: QuestionRequest) -> QuestionAnswerResponse:
-        document_paths = find_documents(app.state.documents_directory)
-        passages = search_documents(
-            question=request.question,
-            document_paths=document_paths,
-            top_k=request.top_k,
-        )
-
-        generator = app.state.answer_generator
-        if passages and generator is None:
+        try:
+            result = app.state.rag_service.answer(
+                question=request.question,
+                top_k=request.top_k,
+            )
+        except LLMConfigurationError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="LLM answers are disabled. Configure OPENAI_API_KEY to enable them.",
-            )
-
-        try:
-            result = answer_question(
-                question=request.question,
-                passages=passages,
-                generator=generator,
-            )
+            ) from exc
         except LLMAuthenticationError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

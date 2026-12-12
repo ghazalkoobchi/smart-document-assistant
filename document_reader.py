@@ -36,6 +36,12 @@ def document_id_for(path: Path) -> str:
     return sha256(normalized_name.encode("utf-8")).hexdigest()[:16]
 
 
+def chunk_id_for(document_id: str, chunk_index: int, text: str) -> str:
+    """Return a stable ID for one chunk within a document."""
+    chunk_material = f"{document_id}:{chunk_index}:{text}"
+    return sha256(chunk_material.encode("utf-8")).hexdigest()[:16]
+
+
 def find_documents(directory: Path) -> list[Path]:
     """Find supported files directly inside a directory in stable name order."""
     if not directory.is_dir():
@@ -129,14 +135,12 @@ def search_documents(
             if score < MINIMUM_RELEVANCE_SCORE:
                 continue
 
-            chunk_material = f"{document_id}:{chunk_index}:{chunk_text}"
-            chunk_id = sha256(chunk_material.encode("utf-8")).hexdigest()[:16]
             matches.append(
                 SearchResult(
                     score=score,
                     document_id=document_id,
                     source=document_path.name,
-                    chunk_id=chunk_id,
+                    chunk_id=chunk_id_for(document_id, chunk_index, chunk_text),
                     chunk_index=chunk_index,
                     text=chunk_text,
                 )

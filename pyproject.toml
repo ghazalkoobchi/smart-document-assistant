@@ -31,6 +31,8 @@ py-modules = [
     "evaluate_retrieval",
     "llm",
     "openai_provider",
+    "rag_service",
+    "retrieval",
     "schemas",
 ]
 

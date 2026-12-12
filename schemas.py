@@ -2,12 +2,23 @@
 
 from pathlib import Path
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from document_reader import SUPPORTED_EXTENSIONS
 
 
 class DocumentIngestRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "filename": "hotel-rules.md",
+                    "content": "Guests must check out by 11:00 AM.",
+                }
+            ]
+        }
+    )
+
     filename: str = Field(min_length=1, max_length=255)
     content: str = Field(max_length=1_000_000)
 
@@ -37,6 +48,14 @@ class DocumentIngestRequest(BaseModel):
 
 
 class QuestionRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"question": "How many annual leave days are available?", "top_k": 3}
+            ]
+        }
+    )
+
     question: str = Field(min_length=1, max_length=2_000)
     top_k: int = Field(default=3, ge=1, le=10)
 
