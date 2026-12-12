@@ -1,0 +1,43 @@
+"""Application settings loaded from environment variables."""
+
+from dataclasses import dataclass
+import os
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Runtime configuration; the LLM remains disabled without an API key."""
+
+    openai_api_key: str | None
+    openai_model: str
+    openai_timeout_seconds: float
+
+
+def load_settings() -> Settings:
+    """Load settings, optionally reading a local .env when python-dotenv exists."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        pass
+    else:
+        load_dotenv()
+
+    timeout_value = os.getenv("OPENAI_TIMEOUT_SECONDS", "30")
+    try:
+        timeout = float(timeout_value)
+    except ValueError as exc:
+        raise ValueError("OPENAI_TIMEOUT_SECONDS must be a number") from exc
+
+    if timeout <= 0:
+        raise ValueError("OPENAI_TIMEOUT_SECONDS must be greater than zero")
+
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    model = os.getenv("OPENAI_MODEL", "gpt-6.3-astra").strip()
+    if not model:
+        raise ValueError("OPENAI_MODEL cannot be blank")
+
+    return Settings(
+        openai_api_key=api_key or None,
+        openai_model=model,
+        openai_timeout_seconds=timeout,
+    )

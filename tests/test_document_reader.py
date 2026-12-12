@@ -1,0 +1,99 @@
+from pathlib import Path
+
+import pytest
+
+from document_reader import (
+    document_id_for,
+    find_documents,
+    load_document,
+    search_documents,
+    split_into_chunks,
+)
+
+
+def test_find_documents_returns_supported_files_in_name_order(tmp_path: Path) -> None:
+    (tmp_path / "z-last.txt").write_text("last", encoding="utf-8")
+    (tmp_path / "a-first.MD").write_text("first", encoding="utf-8")
+    (tmp_path / "ignored.csv").write_text("ignored", encoding="utf-8")
+    (tmp_path / "nested").mkdir()
+
+    assert [path.name for path in find_documents(tmp_path)] == [
+        "a-first.MD",
+        "z-last.txt",
+    ]
+
+
+def test_find_documents_returns_empty_for_missing_directory(tmp_path: Path) -> None:
+    assert find_documents(tmp_path / "missing") == []
+
+
+def test_load_document_rejects_unsupported_extension(tmp_path: Path) -> None:
+    document = tmp_path / "notes.csv"
+    document.write_text("not supported", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Unsupported document type"):
+        load_document(document)
+
+
+def test_split_into_chunks_applies_overlap() -> None:
+    chunks = split_into_chunks(
+        "one two three four five six",
+        chunk_size=4,
+        overlap=1,
+    )
+
+    assert chunks == ["one two three four", "four five six"]
+
+
+@pytest.mark.parametrize(
+    ("chunk_size", "overlap"),
+    [(0, 0), (4, -1), (4, 4)],
+)
+def test_split_into_chunks_rejects_invalid_settings(
+    chunk_size: int,
+    overlap: int,
+) -> None:
+    with pytest.raises(ValueError):
+        split_into_chunks("some text", chunk_size, overlap)
+
+
+def test_document_id_is_stable_across_filename_case() -> None:
+    assert document_id_for(Path("Policy.MD")) == document_id_for(Path("policy.md"))
+
+
+def test_search_returns_ranked_passages_with_source_metadata(
+    tmp_path: Path,
+) -> None:
+    policy = tmp_path / "leave-policy.md"
+    policy.write_text(
+        "Employees receive 25 days of annual leave per year.",
+        encoding="utf-8",
+    )
+    hours = tmp_path / "working-hours.txt"
+    hours.write_text("Office hours are 09:00 to 17:00.", encoding="utf-8")
+
+    results = search_documents(
+        "How many annual leave days are available?",
+        [hours, policy],
+    )
+
+    assert results
+    assert results[0].source == "leave-policy.md"
+    assert results[0].score >= 2
+    assert results[0].document_id == document_id_for(policy)
+    assert results[0].chunk_id
+    assert results[0].chunk_index == 1
+
+
+def test_search_skips_empty_documents_and_returns_no_unrelated_matches(
+    tmp_path: Path,
+) -> None:
+    empty = tmp_path / "empty.txt"
+    empty.write_text("   \n", encoding="utf-8")
+    unrelated = tmp_path / "hours.md"
+    unrelated.write_text("Office hours are 09:00 to 17:00.", encoding="utf-8")
+
+    assert search_documents(
+        "What is the headquarters address?",
+        [empty, unrelated],
+    ) == []

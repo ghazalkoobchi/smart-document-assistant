@@ -1,0 +1,240 @@
+"""FastAPI application exposing local document search over HTTP."""
+
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, status
+
+from answering import answer_question
+from config import load_settings
+from document_reader import document_id_for, find_documents, search_documents
+from llm import (
+    AnswerGenerator,
+    LLMAuthenticationError,
+    LLMInvalidResponseError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
+from openai_provider import OpenAIResponsesGenerator
+from schemas import (
+    DocumentIngestRequest,
+    DocumentDeleteResponse,
+    DocumentSummary,
+    HealthResponse,
+    IngestResponse,
+    PassageMatch,
+    QuestionAnswerResponse,
+    QuestionRequest,
+    QuestionResponse,
+    SourceReferenceResponse,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_DOCUMENTS_DIRECTORY = PROJECT_ROOT / "data" / "documents"
+
+
+def create_app(
+    documents_directory: Path = DEFAULT_DOCUMENTS_DIRECTORY,
+    answer_generator: AnswerGenerator | None = None,
+) -> FastAPI:
+    """Create the API app, allowing tests to supply an isolated data directory."""
+    app = FastAPI(
+        title="Smart Document Assistant API",
+        description=(
+            "Ingest local Markdown or text documents, retrieve relevant passages, "
+            "and optionally generate answers grounded in those passages."
+        ),
+        version="0.1.0",
+    )
+    app.state.documents_directory = documents_directory.resolve()
+
+    if answer_generator is None:
+        settings = load_settings()
+        if settings.openai_api_key:
+            answer_generator = OpenAIResponsesGenerator(
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
+                timeout_seconds=settings.openai_timeout_seconds,
+            )
+    app.state.answer_generator = answer_generator
+
+    @app.get("/health", response_model=HealthResponse, tags=["system"])
+    def health() -> HealthResponse:
+        return HealthResponse(status="ok")
+
+    @app.post(
+        "/documents/ingest",
+        response_model=IngestResponse,
+        status_code=status.HTTP_201_CREATED,
+        tags=["documents"],
+    )
+    def ingest_document(request: DocumentIngestRequest) -> IngestResponse:
+        directory = app.state.documents_directory
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            document_path = directory / request.filename
+            with document_path.open("x", encoding="utf-8") as file:
+                file.write(request.content)
+        except FileExistsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A document with this filename already exists.",
+            ) from exc
+        except OSError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The document could not be saved.",
+            ) from exc
+
+        return IngestResponse(
+            document_id=document_id_for(document_path),
+            filename=document_path.name,
+            status="ingested",
+        )
+
+    @app.get(
+        "/documents",
+        response_model=list[DocumentSummary],
+        tags=["documents"],
+    )
+    def list_documents() -> list[DocumentSummary]:
+        document_paths = find_documents(app.state.documents_directory)
+        return [
+            DocumentSummary(
+                document_id=document_id_for(path),
+                filename=path.name,
+                size_bytes=path.stat().st_size,
+            )
+            for path in document_paths
+        ]
+
+    @app.delete(
+        "/documents/{document_id}",
+        response_model=DocumentDeleteResponse,
+        tags=["documents"],
+    )
+    def delete_document(document_id: str) -> DocumentDeleteResponse:
+        document_paths = find_documents(app.state.documents_directory)
+        document_path = next(
+            (path for path in document_paths if document_id_for(path) == document_id),
+            None,
+        )
+        if document_path is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found.",
+            )
+
+        try:
+            document_path.unlink()
+        except OSError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The document could not be deleted.",
+            ) from exc
+
+        return DocumentDeleteResponse(
+            document_id=document_id,
+            filename=document_path.name,
+            status="deleted",
+        )
+
+    @app.post(
+        "/questions/ask",
+        response_model=QuestionResponse,
+        tags=["questions"],
+    )
+    def ask_question(request: QuestionRequest) -> QuestionResponse:
+        document_paths = find_documents(app.state.documents_directory)
+        results = search_documents(
+            question=request.question,
+            document_paths=document_paths,
+            top_k=request.top_k,
+        )
+        matches = [
+            PassageMatch(
+                document_id=result.document_id,
+                source=result.source,
+                chunk_id=result.chunk_id,
+                chunk_index=result.chunk_index,
+                score=result.score,
+                text=result.text,
+            )
+            for result in results
+        ]
+        return QuestionResponse(
+            question=request.question,
+            has_matches=bool(matches),
+            matches=matches,
+        )
+
+    @app.post(
+        "/questions/answer",
+        response_model=QuestionAnswerResponse,
+        tags=["questions"],
+    )
+    def answer_user_question(request: QuestionRequest) -> QuestionAnswerResponse:
+        document_paths = find_documents(app.state.documents_directory)
+        passages = search_documents(
+            question=request.question,
+            document_paths=document_paths,
+            top_k=request.top_k,
+        )
+
+        generator = app.state.answer_generator
+        if passages and generator is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="LLM answers are disabled. Configure OPENAI_API_KEY to enable them.",
+            )
+
+        try:
+            result = answer_question(
+                question=request.question,
+                passages=passages,
+                generator=generator,
+            )
+        except LLMAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The AI provider authentication failed. Check server configuration.",
+            ) from exc
+        except LLMRateLimitError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The AI provider is temporarily rate-limiting requests.",
+            ) from exc
+        except LLMTimeoutError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="The AI provider did not respond before the timeout.",
+            ) from exc
+        except LLMUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="The AI provider is temporarily unavailable.",
+            ) from exc
+        except LLMInvalidResponseError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="The AI provider returned an invalid response.",
+            ) from exc
+
+        return QuestionAnswerResponse(
+            question=request.question,
+            answer=result.answer,
+            sources=[
+                SourceReferenceResponse(
+                    document_id=source.document_id,
+                    source=source.source,
+                    chunk_id=source.chunk_id,
+                    chunk_index=source.chunk_index,
+                )
+                for source in result.sources
+            ],
+        )
+
+    return app
+
+
+app = create_app()

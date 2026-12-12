@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+*.egg-info/
+build/
+dist/
+data/documents/*
+!data/documents/leave-policy.md
+!data/documents/working-hours.txt

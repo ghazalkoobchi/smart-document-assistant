@@ -1,0 +1,179 @@
+"""Local document discovery, chunking, and lexical retrieval."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+import re
+
+SUPPORTED_EXTENSIONS = {".md", ".txt"}
+DEFAULT_CHUNK_SIZE = 80
+DEFAULT_CHUNK_OVERLAP = 12
+MINIMUM_RELEVANCE_SCORE = 2
+
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does",
+    "for", "from", "how", "in", "is", "it", "many", "of", "on", "or",
+    "should", "the", "to", "was", "what", "when", "where", "which",
+    "who", "why", "with",
+}
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """One retrieved passage and the metadata needed to cite its source."""
+
+    score: int
+    document_id: str
+    source: str
+    chunk_id: str
+    chunk_index: int
+    text: str
+
+
+def document_id_for(path: Path) -> str:
+    """Return a stable ID derived from a document's case-insensitive filename."""
+    normalized_name = path.name.casefold()
+    return sha256(normalized_name.encode("utf-8")).hexdigest()[:16]
+
+
+def find_documents(directory: Path) -> list[Path]:
+    """Find supported files directly inside a directory in stable name order."""
+    if not directory.is_dir():
+        return []
+
+    return sorted(
+        (
+            path
+            for path in directory.iterdir()
+            if path.is_file() and path.suffix.casefold() in SUPPORTED_EXTENSIONS
+        ),
+        key=lambda path: path.name.casefold(),
+    )
+
+
+def load_document(file_path: Path) -> str:
+    """Read a supported document as UTF-8 text."""
+    if file_path.suffix.casefold() not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported document type: {file_path.suffix}")
+
+    return file_path.read_text(encoding="utf-8")
+
+
+def split_into_chunks(
+    text: str,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    overlap: int = DEFAULT_CHUNK_OVERLAP,
+) -> list[str]:
+    """Split text by words into overlapping, non-empty passages."""
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be greater than zero")
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("overlap must be at least zero and smaller than chunk_size")
+
+    words = text.split()
+    step = chunk_size - overlap
+    chunks: list[str] = []
+    seen_chunks: set[str] = set()
+
+    for start in range(0, len(words), step):
+        chunk = " ".join(words[start : start + chunk_size])
+        if chunk and chunk not in seen_chunks:
+            chunks.append(chunk)
+            seen_chunks.add(chunk)
+
+    return chunks
+
+
+def tokenize(text: str) -> set[str]:
+    """Normalize text into unique words while ignoring common English words."""
+    tokens = set(re.findall(r"\w+", text.casefold()))
+    return tokens - STOP_WORDS
+
+
+def score_chunk(question_tokens: set[str], chunk_text: str) -> int:
+    """Score a passage by the count of distinct words shared with the question."""
+    return len(question_tokens & tokenize(chunk_text))
+
+
+def search_documents(
+    question: str,
+    document_paths: list[Path],
+    top_k: int | None = 3,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    overlap: int = DEFAULT_CHUNK_OVERLAP,
+) -> list[SearchResult]:
+    """Return the best matching chunks, including stable source identifiers."""
+    if top_k is not None and top_k < 1:
+        raise ValueError("top_k must be greater than zero")
+
+    question_tokens = tokenize(question)
+    if not question_tokens:
+        return []
+
+    matches: list[SearchResult] = []
+
+    for document_path in document_paths:
+        try:
+            content = load_document(document_path)
+        except FileNotFoundError:
+            continue
+
+        if not content.strip():
+            continue
+
+        document_id = document_id_for(document_path)
+        chunks = split_into_chunks(content, chunk_size, overlap)
+
+        for chunk_index, chunk_text in enumerate(chunks, start=1):
+            score = score_chunk(question_tokens, chunk_text)
+            if score < MINIMUM_RELEVANCE_SCORE:
+                continue
+
+            chunk_material = f"{document_id}:{chunk_index}:{chunk_text}"
+            chunk_id = sha256(chunk_material.encode("utf-8")).hexdigest()[:16]
+            matches.append(
+                SearchResult(
+                    score=score,
+                    document_id=document_id,
+                    source=document_path.name,
+                    chunk_id=chunk_id,
+                    chunk_index=chunk_index,
+                    text=chunk_text,
+                )
+            )
+
+    matches.sort(
+        key=lambda result: (-result.score, result.source.casefold(), result.chunk_index)
+    )
+    return matches if top_k is None else matches[:top_k]
+
+
+def main() -> None:
+    """Run the small interactive command-line search demo."""
+    documents_directory = Path(__file__).resolve().parent / "data" / "documents"
+    document_paths = find_documents(documents_directory)
+
+    if not document_paths:
+        print(f"No .md or .txt documents found in {documents_directory}.")
+        return
+
+    question = input("Ask a question: ").strip()
+    if not question:
+        print("Please enter a question.")
+        return
+
+    matches = search_documents(question, document_paths)
+    if not matches:
+        print("No matching passages found.")
+        return
+
+    for result in matches:
+        print(
+            f"\n--- {result.source} | chunk {result.chunk_index} "
+            f"| score {result.score} ---"
+        )
+        print(result.text)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "annual_leave_days",
+    "question": "How many annual leave days are available?",
+    "expected_source": "leave-policy.md",
+    "answerable": true
+  },
+  {
+    "id": "leave_request_timing",
+    "question": "How early should employees request leave?",
+    "expected_source": "leave-policy.md",
+    "answerable": true
+  },
+  {
+    "id": "office_hours",
+    "question": "What are the office hours?",
+    "expected_source": "working-hours.txt",
+    "answerable": true
+  },
+  {
+    "id": "headquarters_address",
+    "question": "What is the headquarters address?",
+    "expected_source": null,
+    "answerable": false
+  },
+  {
+    "id": "vacation_paraphrase",
+    "question": "What amount of time off is granted annually?",
+    "expected_source": "leave-policy.md",
+    "answerable": true
+  },
+  {
+    "id": "office_location",
+    "question": "What country is the office located in?",
+    "expected_source": null,
+    "answerable": false
+  }
+]
