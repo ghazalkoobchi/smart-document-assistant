@@ -6,20 +6,20 @@ A small Python application that searches local Markdown and plain-text documents
 
 - Reads `.md` and `.txt` files from `data/documents/`.
 - Splits text into overlapping word-based chunks and retains stable document and chunk identifiers.
-- Builds an in-memory index of document chunks at startup and updates it when the API ingests or deletes documents.
+- Stores prepared document chunks in a local SQLite index and synchronizes it with source files at startup.
 - Ranks passages with a transparent lexical word-overlap score. This is keyword search, not semantic search.
 - Exposes health, document ingestion, document listing, and question-search endpoints with FastAPI and Pydantic validation.
 - Supports deleting an ingested document by its document ID.
 - Can optionally generate document-grounded answers through the OpenAI Responses API.
 - Includes an offline retrieval evaluation set and automated tests.
 
-Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The index is in memory and is rebuilt from files when the app starts; it is not a vector database or a persistent index.
+Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The SQLite database stores derived chunks and identifiers; original documents remain local `.md` and `.txt` files. Neither is committed to Git. SQLite uses Python's standard library and adds no third-party dependency.
 
 ## Architecture
 
-`api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `InMemoryDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently.
+`api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently.
 
-The index currently uses keyword overlap and keeps prepared chunks in memory. It does not create embeddings or semantic vectors. API uploads and deletions update the index immediately; direct file changes require restarting the app.
+The index currently uses keyword overlap and persists prepared chunks in SQLite. It does not create embeddings or semantic vectors. API uploads and deletions update the index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git.
 
 ## Requirements
 
@@ -81,7 +81,7 @@ Content-Type: application/json
 }
 ```
 
-Uploaded files are saved in `data/documents/`. Existing filenames are not overwritten.
+Uploaded files are saved in `data/documents/`; their prepared chunks are stored in `data/document-index.sqlite3`. Both are local and ignored by Git. Existing filenames are not overwritten.
 
 ### List documents
 
@@ -150,7 +150,7 @@ GitHub Actions also runs the test suite on pushes and pull requests targeting `m
 ## Limitations and next steps
 
 - Search is lexical and may miss paraphrases or synonyms.
-- The chunk index is rebuilt on application startup. Documents added through the API are indexed immediately; direct file changes made while the server is running require an application restart.
-- Documents are read from local files; the API currently has no database or authentication.
+- Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
+- The application has no user authentication. Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI.
 - The answer endpoint is an initial LLM integration. Full RAG evaluation, semantic retrieval, and answer-grounding evaluation are later phases.
 - The sample corpus is in English. Multilingual retrieval is not implemented.

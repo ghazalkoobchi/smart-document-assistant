@@ -74,6 +74,30 @@ def test_ingest_list_and_question_flow(client: TestClient) -> None:
     assert "11:00 AM" in payload["matches"][0]["text"]
 
 
+def test_ingested_document_remains_searchable_after_app_restart(
+    tmp_path: Path,
+) -> None:
+    documents_directory = tmp_path / "documents"
+    first_client = TestClient(create_app(documents_directory))
+    ingest_response = first_client.post(
+        "/documents/ingest",
+        json={
+            "filename": "hotel-rules.md",
+            "content": "Guests must check out by 11:00 AM.",
+        },
+    )
+    assert ingest_response.status_code == 201
+
+    restarted_client = TestClient(create_app(documents_directory))
+    response = restarted_client.post(
+        "/questions/ask",
+        json={"question": "When must guests check out?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["matches"][0]["source"] == "hotel-rules.md"
+
+
 @pytest.mark.parametrize(
     "filename",
     ["../outside.md", "folder\\outside.txt", "notes.csv"],

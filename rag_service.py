@@ -1,11 +1,21 @@
 """RAG orchestration that keeps retrieval and generation independently testable."""
 
 from pathlib import Path
+from typing import Protocol
 
 from answering import AnswerResult, answer_question
 from document_reader import SearchResult
 from llm import AnswerGenerator
-from retrieval import InMemoryDocumentIndex
+
+
+class DocumentIndex(Protocol):
+    """Operations the RAG service needs from a document index."""
+
+    def search(self, question: str, top_k: int = 3) -> list[SearchResult]: ...
+
+    def index_document(self, document_path: Path) -> None: ...
+
+    def remove_document(self, document_id: str) -> None: ...
 
 
 class RAGService:
@@ -13,7 +23,7 @@ class RAGService:
 
     def __init__(
         self,
-        document_index: InMemoryDocumentIndex,
+        document_index: DocumentIndex,
         answer_generator: AnswerGenerator | None = None,
     ) -> None:
         self._document_index = document_index

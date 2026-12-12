@@ -19,7 +19,7 @@ from llm import (
 )
 from openai_provider import OpenAIResponsesGenerator
 from rag_service import RAGService
-from retrieval import InMemoryDocumentIndex
+from retrieval import SQLiteDocumentIndex
 from schemas import (
     DocumentIngestRequest,
     DocumentDeleteResponse,
@@ -41,6 +41,7 @@ STATIC_DIRECTORY = PROJECT_ROOT / "static"
 def create_app(
     documents_directory: Path = DEFAULT_DOCUMENTS_DIRECTORY,
     answer_generator: AnswerGenerator | None = None,
+    index_database_path: Path | None = None,
 ) -> FastAPI:
     """Create the API app, allowing tests to supply an isolated data directory."""
     app = FastAPI(
@@ -52,6 +53,11 @@ def create_app(
         version="0.1.0",
     )
     app.state.documents_directory = documents_directory.resolve()
+    if index_database_path is None:
+        index_database_path = (
+            app.state.documents_directory.parent / "document-index.sqlite3"
+        )
+    app.state.index_database_path = index_database_path.resolve()
 
     app.mount(
         "/static",
@@ -59,7 +65,10 @@ def create_app(
         name="static",
     )
 
-    document_index = InMemoryDocumentIndex(app.state.documents_directory)
+    document_index = SQLiteDocumentIndex(
+        app.state.documents_directory,
+        app.state.index_database_path,
+    )
 
     if answer_generator is None:
         settings = load_settings()
