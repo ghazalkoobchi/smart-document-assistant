@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from document_reader import SearchResult
+from .document_reader import SearchResult
 
 
 class LLMError(RuntimeError):

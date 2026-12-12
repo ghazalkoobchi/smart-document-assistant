@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from rag_service import RAGService
-from retrieval import InMemoryDocumentIndex
+from smart_document_assistant.rag_service import RAGService
+from smart_document_assistant.retrieval import InMemoryDocumentIndex
 
 
 def test_rag_service_retrieves_then_generates_with_passages(

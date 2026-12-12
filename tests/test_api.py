@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from api import create_app
-from config import Settings
-from llm import (
+from smart_document_assistant.api import create_app
+from smart_document_assistant.config import Settings
+from smart_document_assistant.llm import (
     LLMAuthenticationError,
     LLMInvalidResponseError,
     LLMRateLimitError,
@@ -235,7 +235,7 @@ def test_answer_endpoint_requires_provider_when_relevant_context_exists(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "api.load_settings",
+        "smart_document_assistant.api.load_settings",
         lambda: Settings(
             openai_api_key=None,
             openai_model="gpt-6.3-astra",

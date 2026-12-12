@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from evaluate_retrieval import EvaluationCase, evaluate_case
-from retrieval import InMemoryDocumentIndex
+from smart_document_assistant.evaluate_retrieval import EvaluationCase, evaluate_case
+from smart_document_assistant.retrieval import InMemoryDocumentIndex
 
 
 def make_case(

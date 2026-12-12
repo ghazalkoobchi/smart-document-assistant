@@ -2,7 +2,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from api import create_app
+from smart_document_assistant.api import create_app
 
 
 def test_home_page_and_static_assets_are_served(tmp_path: Path) -> None:

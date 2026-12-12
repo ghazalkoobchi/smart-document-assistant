@@ -6,7 +6,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import TypedDict
 
-from retrieval import InMemoryDocumentIndex
+from .retrieval import InMemoryDocumentIndex
 
 
 class EvaluationCase(TypedDict):
@@ -29,7 +29,7 @@ class CaseResult:
     latency_ms: float
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTS_DIRECTORY = PROJECT_ROOT / "data" / "documents"
 EVALUATION_CASES_FILE = PROJECT_ROOT / "data" / "evaluation_cases.json"
 TOP_K = 3

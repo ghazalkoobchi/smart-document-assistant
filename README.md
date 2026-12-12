@@ -17,7 +17,7 @@ Keyword search remains available without an API key. Model answers are a separat
 
 ## Architecture
 
-`api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently.
+The Python application lives in `src/smart_document_assistant/`. `api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently. Tests live in `tests/`, sample documents and evaluation data in `data/`, and browser assets beside the application package in `src/smart_document_assistant/static/`.
 
 The index currently uses keyword overlap and persists prepared chunks in SQLite. It does not create embeddings or semantic vectors. API uploads and deletions update the index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git.
 
@@ -49,7 +49,7 @@ Calling `POST /questions/answer` sends the question and retrieved document passa
 ## Run the API
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn api:app --reload
+.\.venv\Scripts\python.exe -m uvicorn smart_document_assistant.api:app --reload
 ```
 
 The API is available at `http://127.0.0.1:8000`. Interactive OpenAPI documentation is at `http://127.0.0.1:8000/docs`.
@@ -134,7 +134,7 @@ Without an API key, the endpoint returns `503` when there are relevant passages 
 ## Run retrieval evaluation
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate_retrieval.py
+.\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_retrieval
 ```
 
 The evaluation reports expected-source recall, abstention on unanswerable questions, and local indexed-search latency. Its sample set includes reference answers and expected answer facts for manual review. The lexical baseline currently misses the `vacation_paraphrase` case, so the script reports that failure and exits non-zero. See [EVALUATION.md](EVALUATION.md) for what the metrics mean and how to review answers without calling a paid model.

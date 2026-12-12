@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from document_reader import SearchResult
-from llm import AnswerGenerator, LLMConfigurationError
+from .document_reader import SearchResult
+from .llm import AnswerGenerator, LLMConfigurationError
 
 INSUFFICIENT_EVIDENCE_ANSWER = (
     "I could not find relevant information in the available documents."

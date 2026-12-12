@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from document_reader import SUPPORTED_EXTENSIONS
+from .document_reader import SUPPORTED_EXTENSIONS
 
 
 class DocumentIngestRequest(BaseModel):

@@ -1,7 +1,10 @@
 from pathlib import Path
 
-from document_reader import document_id_for
-from retrieval import InMemoryDocumentIndex, SQLiteDocumentIndex
+from smart_document_assistant.document_reader import document_id_for
+from smart_document_assistant.retrieval import (
+    InMemoryDocumentIndex,
+    SQLiteDocumentIndex,
+)
 
 
 def test_index_builds_chunks_from_documents_on_startup(tmp_path: Path) -> None:

@@ -3,9 +3,9 @@
 from pathlib import Path
 from typing import Protocol
 
-from answering import AnswerResult, answer_question
-from document_reader import SearchResult
-from llm import AnswerGenerator
+from .answering import AnswerResult, answer_question
+from .document_reader import SearchResult
+from .llm import AnswerGenerator
 
 
 class DocumentIndex(Protocol):

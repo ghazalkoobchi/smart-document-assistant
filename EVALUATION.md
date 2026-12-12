@@ -5,7 +5,7 @@
 Run the offline retrieval report with:
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate_retrieval.py
+.\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_retrieval
 ```
 
 The evaluator builds the same in-memory chunk index used by the API, then reports:

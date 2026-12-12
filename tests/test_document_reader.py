@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from document_reader import (
+from smart_document_assistant.document_reader import (
     document_id_for,
     find_documents,
     load_document,

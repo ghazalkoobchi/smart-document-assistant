@@ -23,18 +23,14 @@ llm = [
 ]
 
 [tool.setuptools]
-py-modules = [
-    "answering",
-    "api",
-    "config",
-    "document_reader",
-    "evaluate_retrieval",
-    "llm",
-    "openai_provider",
-    "rag_service",
-    "retrieval",
-    "schemas",
-]
+package-dir = {"" = "src"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+smart_document_assistant = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

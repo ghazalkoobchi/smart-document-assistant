@@ -3,16 +3,16 @@ from urllib.error import HTTPError
 
 import pytest
 
-import openai_provider
-from document_reader import SearchResult
-from llm import (
+import smart_document_assistant.openai_provider as openai_provider
+from smart_document_assistant.document_reader import SearchResult
+from smart_document_assistant.llm import (
     LLMAuthenticationError,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMTimeoutError,
     LLMUnavailableError,
 )
-from openai_provider import OpenAIResponsesGenerator
+from smart_document_assistant.openai_provider import OpenAIResponsesGenerator
 
 
 class FakeHttpResponse:

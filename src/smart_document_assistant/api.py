@@ -6,9 +6,9 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from config import load_settings
-from document_reader import document_id_for, find_documents
-from llm import (
+from .config import load_settings
+from .document_reader import document_id_for, find_documents
+from .llm import (
     AnswerGenerator,
     LLMAuthenticationError,
     LLMConfigurationError,
@@ -17,10 +17,10 @@ from llm import (
     LLMTimeoutError,
     LLMUnavailableError,
 )
-from openai_provider import OpenAIResponsesGenerator
-from rag_service import RAGService
-from retrieval import SQLiteDocumentIndex
-from schemas import (
+from .openai_provider import OpenAIResponsesGenerator
+from .rag_service import RAGService
+from .retrieval import SQLiteDocumentIndex
+from .schemas import (
     DocumentIngestRequest,
     DocumentDeleteResponse,
     DocumentSummary,
@@ -33,9 +33,10 @@ from schemas import (
     SourceReferenceResponse,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PACKAGE_DIRECTORY = Path(__file__).resolve().parent
+PROJECT_ROOT = PACKAGE_DIRECTORY.parents[1]
 DEFAULT_DOCUMENTS_DIRECTORY = PROJECT_ROOT / "data" / "documents"
-STATIC_DIRECTORY = PROJECT_ROOT / "static"
+STATIC_DIRECTORY = PACKAGE_DIRECTORY / "static"
 
 
 def create_app(

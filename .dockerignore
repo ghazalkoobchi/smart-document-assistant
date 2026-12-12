@@ -1,0 +1,14 @@
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.pytest-tmp*/
+.pytest-run-temp/
+.env
+.env.*
+data/*.sqlite3*
+data/documents/*
+!data/documents/leave-policy.md
+!data/documents/working-hours.txt

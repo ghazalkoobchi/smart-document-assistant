@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 import sqlite3
 
-from document_reader import (
+from .document_reader import (
     DEFAULT_CHUNK_OVERLAP,
     DEFAULT_CHUNK_SIZE,
     MINIMUM_RELEVANCE_SCORE,

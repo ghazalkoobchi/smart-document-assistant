@@ -5,8 +5,8 @@ import socket
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from document_reader import SearchResult
-from llm import (
+from .document_reader import SearchResult
+from .llm import (
     LLMAuthenticationError,
     LLMInvalidResponseError,
     LLMRateLimitError,

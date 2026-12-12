@@ -1,5 +1,5 @@
-from document_reader import SearchResult
-from answering import answer_question
+from smart_document_assistant.answering import answer_question
+from smart_document_assistant.document_reader import SearchResult
 
 
 def make_passage() -> SearchResult:
