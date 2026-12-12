@@ -5,6 +5,13 @@ from fastapi.testclient import TestClient
 
 from api import create_app
 from config import Settings
+from llm import (
+    LLMAuthenticationError,
+    LLMInvalidResponseError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
 
 
 @pytest.fixture
@@ -228,3 +235,44 @@ def test_answer_endpoint_requires_provider_when_relevant_context_exists(
 
     assert response.status_code == 503
     assert "disabled" in response.json()["detail"].lower()
+
+
+@pytest.mark.parametrize(
+    ("provider_error", "expected_status"),
+    [
+        (LLMAuthenticationError("invalid key"), 503),
+        (LLMRateLimitError("limited"), 503),
+        (LLMTimeoutError("timed out"), 504),
+        (LLMUnavailableError("offline"), 502),
+        (LLMInvalidResponseError("bad response"), 502),
+    ],
+)
+def test_answer_endpoint_maps_provider_failures_to_safe_http_errors(
+    tmp_path: Path,
+    provider_error: Exception,
+    expected_status: int,
+) -> None:
+    class FailingAnswerGenerator:
+        def generate(self, question: str, passages: list) -> str:
+            raise provider_error
+
+    app = create_app(
+        tmp_path / "documents",
+        answer_generator=FailingAnswerGenerator(),
+    )
+    client = TestClient(app)
+    client.post(
+        "/documents/ingest",
+        json={
+            "filename": "hotel-rules.md",
+            "content": "Guests must check out by 11:00 AM.",
+        },
+    )
+
+    response = client.post(
+        "/questions/answer",
+        json={"question": "When must guests check out?"},
+    )
+
+    assert response.status_code == expected_status
+    assert "detail" in response.json()

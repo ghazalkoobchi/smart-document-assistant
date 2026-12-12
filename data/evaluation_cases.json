@@ -3,36 +3,48 @@
     "id": "annual_leave_days",
     "question": "How many annual leave days are available?",
     "expected_source": "leave-policy.md",
-    "answerable": true
+    "answerable": true,
+    "reference_answer": "Employees receive 25 days of annual leave per year.",
+    "expected_answer_facts": ["25 days", "annual leave", "per year"]
   },
   {
     "id": "leave_request_timing",
     "question": "How early should employees request leave?",
     "expected_source": "leave-policy.md",
-    "answerable": true
+    "answerable": true,
+    "reference_answer": "Employees should submit leave requests at least two weeks in advance.",
+    "expected_answer_facts": ["two weeks", "in advance"]
   },
   {
     "id": "office_hours",
     "question": "What are the office hours?",
     "expected_source": "working-hours.txt",
-    "answerable": true
+    "answerable": true,
+    "reference_answer": "Office hours are 09:00 to 17:00, Monday to Friday.",
+    "expected_answer_facts": ["09:00", "17:00", "Monday to Friday"]
   },
   {
     "id": "headquarters_address",
     "question": "What is the headquarters address?",
     "expected_source": null,
-    "answerable": false
+    "answerable": false,
+    "reference_answer": "The available documents do not provide the headquarters address.",
+    "expected_answer_facts": ["not provided", "documents"]
   },
   {
     "id": "vacation_paraphrase",
     "question": "What amount of time off is granted annually?",
     "expected_source": "leave-policy.md",
-    "answerable": true
+    "answerable": true,
+    "reference_answer": "Employees receive 25 days of annual leave per year.",
+    "expected_answer_facts": ["25 days", "annual leave", "per year"]
   },
   {
     "id": "office_location",
     "question": "What country is the office located in?",
     "expected_source": null,
-    "answerable": false
+    "answerable": false,
+    "reference_answer": "The available documents do not specify the office country.",
+    "expected_answer_facts": ["not specified", "documents"]
   }
 ]

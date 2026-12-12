@@ -132,7 +132,7 @@ Without an API key, the endpoint returns `503` when there are relevant passages 
 .\.venv\Scripts\python.exe evaluate_retrieval.py
 ```
 
-The evaluation compares retrieved source filenames with the expected sources in `data/evaluation_cases.json`. Its small dataset is a development aid, not a general accuracy benchmark. The paraphrase case documents a known limitation of lexical search.
+The evaluation reports expected-source recall, abstention on unanswerable questions, and local indexed-search latency. Its sample set includes reference answers and expected answer facts for manual review. The lexical baseline currently misses the `vacation_paraphrase` case, so the script reports that failure and exits non-zero. See [EVALUATION.md](EVALUATION.md) for what the metrics mean and how to review answers without calling a paid model.
 
 ## Run automated tests
 

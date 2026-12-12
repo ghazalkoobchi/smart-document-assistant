@@ -1,8 +1,12 @@
+"""Run an offline retrieval evaluation without calling a language model."""
+
 import json
+from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import TypedDict
 
-from document_reader import find_documents, search_documents
+from retrieval import InMemoryDocumentIndex
 
 
 class EvaluationCase(TypedDict):
@@ -10,6 +14,19 @@ class EvaluationCase(TypedDict):
     question: str
     expected_source: str | None
     answerable: bool
+    reference_answer: str
+    expected_answer_facts: list[str]
+
+
+@dataclass(frozen=True)
+class CaseResult:
+    """Retrieval outcome for one evaluation question."""
+
+    case_id: str
+    expected_source: str | None
+    retrieved_sources: tuple[str, ...]
+    passed: bool
+    latency_ms: float
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -18,49 +35,75 @@ EVALUATION_CASES_FILE = PROJECT_ROOT / "data" / "evaluation_cases.json"
 TOP_K = 3
 
 
-def main() -> None:
+def evaluate_case(case: EvaluationCase, index: InMemoryDocumentIndex) -> CaseResult:
+    """Check source retrieval or abstention and measure indexed search latency."""
+    started_at = perf_counter()
+    matches = index.search(case["question"], top_k=TOP_K)
+    latency_ms = (perf_counter() - started_at) * 1_000
+
+    retrieved_sources = tuple(dict.fromkeys(match.source for match in matches))
+    expected_source = case["expected_source"]
+
+    if case["answerable"]:
+        passed = expected_source is not None and expected_source in retrieved_sources
+    else:
+        passed = expected_source is None and not retrieved_sources
+
+    return CaseResult(
+        case_id=case["id"],
+        expected_source=expected_source,
+        retrieved_sources=retrieved_sources,
+        passed=passed,
+        latency_ms=latency_ms,
+    )
+
+
+def main() -> int:
+    """Print per-case results and aggregate retrieval and abstention metrics."""
     with EVALUATION_CASES_FILE.open(encoding="utf-8") as file:
         cases: list[EvaluationCase] = json.load(file)
 
-    document_paths = find_documents(DOCUMENTS_DIRECTORY)
-    passed_cases = 0
+    index = InMemoryDocumentIndex(DOCUMENTS_DIRECTORY)
+    results = [evaluate_case(case, index) for case in cases]
 
-    for case in cases:
-        # Retrieve all relevant chunks before limiting the number of unique
-        # source documents; several top chunks may come from the same file.
-        matches = search_documents(case["question"], document_paths, top_k=None)
-
-        retrieved_sources: list[str] = []
-
-        for match in matches:
-            source = match.source
-
-            if source not in retrieved_sources:
-                retrieved_sources.append(source)
-
-            if len(retrieved_sources) == TOP_K:
-                break
-        expected_source = case["expected_source"]
-
-        if case["answerable"]:
-            passed = (
-                expected_source is not None
-                and expected_source in retrieved_sources
-            )
-        else:
-            passed = expected_source is None and not retrieved_sources
-
-        status = "PASS" if passed else "FAIL"
+    for result in results:
+        status = "PASS" if result.passed else "FAIL"
         print(
-            f"{status} {case['id']}: "
-            f"expected={expected_source}, retrieved={retrieved_sources}"
+            f"{status} {result.case_id}: expected={result.expected_source}, "
+            f"retrieved={list(result.retrieved_sources)}, "
+            f"latency={result.latency_ms:.2f} ms"
         )
 
-        if passed:
-            passed_cases += 1
+    answerable_cases = [case for case in cases if case["answerable"]]
+    unanswerable_cases = [case for case in cases if not case["answerable"]]
+    answerable_results = [
+        result
+        for case, result in zip(cases, results)
+        if case["answerable"]
+    ]
+    unanswerable_results = [
+        result
+        for case, result in zip(cases, results)
+        if not case["answerable"]
+    ]
 
-    print(f"\nEvaluation result: {passed_cases}/{len(cases)} cases passed.")
+    source_hits = sum(result.passed for result in answerable_results)
+    correct_abstentions = sum(result.passed for result in unanswerable_results)
+    average_latency = sum(result.latency_ms for result in results) / len(results)
+    passed_cases = sum(result.passed for result in results)
+
+    print(
+        f"\nExpected-source recall@{TOP_K}: "
+        f"{source_hits}/{len(answerable_cases)}"
+    )
+    print(
+        f"Unsupported-question abstention: "
+        f"{correct_abstentions}/{len(unanswerable_cases)}"
+    )
+    print(f"Average indexed-search latency: {average_latency:.2f} ms")
+    print(f"Overall: {passed_cases}/{len(cases)} cases passed.")
+    return 0 if passed_cases == len(cases) else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
