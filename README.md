@@ -145,6 +145,8 @@ The evaluation reports expected-source recall, abstention on unanswerable questi
 .\.venv\Scripts\python.exe -m pytest
 ```
 
+GitHub Actions also runs the test suite on pushes and pull requests targeting `master` with Python 3.10 and 3.13.
+
 ## Limitations and next steps
 
 - Search is lexical and may miss paraphrases or synonyms.
