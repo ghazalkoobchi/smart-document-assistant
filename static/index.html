@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f7fb">
+    <title>Smart Document Assistant</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Smart Document Assistant home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Smart Document Assistant</span>
+      </a>
+      <span class="local-badge"><span class="status-dot"></span> Local workspace</span>
+    </header>
+
+    <main class="page-shell">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">DOCUMENT SEARCH &amp; Q&amp;A</p>
+        <h1 id="page-title">Find answers in your documents.</h1>
+        <p class="intro-copy">
+          Add Markdown or text files, search their passages, and optionally ask an
+          AI model to write an answer grounded in the results.
+        </p>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="card documents-card" aria-labelledby="documents-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">YOUR LIBRARY</p>
+              <h2 id="documents-title">Documents</h2>
+            </div>
+            <span id="document-count" class="count-badge">0</span>
+          </div>
+
+          <form id="upload-form" class="upload-form">
+            <label for="document-file">Choose a document</label>
+            <input
+              id="document-file"
+              name="document-file"
+              type="file"
+              accept=".md,.txt,text/markdown,text/plain"
+              required
+            >
+            <p class="field-hint">Markdown or plain text, up to 1 MB.</p>
+            <button id="upload-button" class="button button-primary" type="submit">
+              Add document
+            </button>
+          </form>
+
+          <p id="document-status" class="status-message" role="status" aria-live="polite"></p>
+          <ul id="document-list" class="document-list" aria-label="Indexed documents"></ul>
+        </section>
+
+        <section class="card question-card" aria-labelledby="question-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ASK YOUR LIBRARY</p>
+              <h2 id="question-title">Ask a question</h2>
+            </div>
+          </div>
+
+          <form id="question-form" class="question-form">
+            <label for="question-input">What would you like to know?</label>
+            <textarea
+              id="question-input"
+              name="question"
+              rows="3"
+              maxlength="2000"
+              placeholder="For example: How many annual leave days are available?"
+              required
+            ></textarea>
+            <div class="question-options">
+              <label for="top-k">Passages to retrieve</label>
+              <select id="top-k" name="top-k">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3" selected>3</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+              </select>
+            </div>
+            <div class="button-row">
+              <button id="search-button" class="button button-secondary" type="submit">
+                Find passages
+              </button>
+              <button id="answer-button" class="button button-primary" type="button">
+                Generate grounded answer
+              </button>
+            </div>
+            <p class="cost-note">
+              Search is local. Generating an answer sends the question and retrieved
+              passages to OpenAI and may incur API charges.
+            </p>
+          </form>
+
+          <section id="answer-panel" class="answer-panel" aria-live="polite" aria-busy="false">
+            <div class="empty-state">
+              <span class="empty-icon" aria-hidden="true">?</span>
+              <p>Your answer or matching passages will appear here.</p>
+            </div>
+          </section>
+        </section>
+      </div>
+
+      <footer class="page-footer">
+        <span>Passages are matched with local keyword search.</span>
+        <a href="/docs">Open API documentation</a>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -3,6 +3,8 @@
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from config import load_settings
 from document_reader import document_id_for, find_documents
@@ -33,6 +35,7 @@ from schemas import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DOCUMENTS_DIRECTORY = PROJECT_ROOT / "data" / "documents"
+STATIC_DIRECTORY = PROJECT_ROOT / "static"
 
 
 def create_app(
@@ -50,6 +53,12 @@ def create_app(
     )
     app.state.documents_directory = documents_directory.resolve()
 
+    app.mount(
+        "/static",
+        StaticFiles(directory=STATIC_DIRECTORY),
+        name="static",
+    )
+
     document_index = InMemoryDocumentIndex(app.state.documents_directory)
 
     if answer_generator is None:
@@ -62,6 +71,10 @@ def create_app(
             )
     app.state.answer_generator = answer_generator
     app.state.rag_service = RAGService(document_index, answer_generator)
+
+    @app.get("/", include_in_schema=False)
+    def home() -> FileResponse:
+        return FileResponse(STATIC_DIRECTORY / "index.html")
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:

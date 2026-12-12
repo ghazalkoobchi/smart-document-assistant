@@ -53,6 +53,11 @@ Calling `POST /questions/answer` sends the question and retrieved document passa
 ```
 
 The API is available at `http://127.0.0.1:8000`. Interactive OpenAPI documentation is at `http://127.0.0.1:8000/docs`.
+The browser interface is at `http://127.0.0.1:8000/`.
+
+## Use the browser interface
+
+Open `http://127.0.0.1:8000/` after starting the API. Choose a `.md` or `.txt` document to add it, then use **Find passages** to search locally. **Generate grounded answer** is a separate action that sends retrieved text to OpenAI and may incur API usage charges. The interface displays matching passages, generated answers, source names, chunk IDs, and understandable errors. Document text is rendered as text rather than HTML.
 
 ## API examples
 
