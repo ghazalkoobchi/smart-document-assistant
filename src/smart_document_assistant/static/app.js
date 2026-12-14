@@ -65,20 +65,20 @@ function renderDocuments(documents) {
     return;
   }
 
-  for (const document of documents) {
+  for (const documentInfo of documents) {
     const row = document.createElement("li");
     row.className = "document-row";
 
     const details = document.createElement("div");
-    details.append(textElement("span", "document-name", document.filename));
+    details.append(textElement("span", "document-name", documentInfo.filename));
     details.append(
-      textElement("span", "document-size", formatBytes(document.size_bytes)),
+      textElement("span", "document-size", formatBytes(documentInfo.size_bytes)),
     );
 
     const deleteButton = textElement("button", "delete-button", "Remove");
     deleteButton.type = "button";
-    deleteButton.setAttribute("aria-label", `Remove ${document.filename}`);
-    deleteButton.addEventListener("click", () => removeDocument(document));
+    deleteButton.setAttribute("aria-label", `Remove ${documentInfo.filename}`);
+    deleteButton.addEventListener("click", () => removeDocument(documentInfo));
 
     row.append(details, deleteButton);
     documentList.append(row);
@@ -90,19 +90,19 @@ async function refreshDocuments() {
   renderDocuments(documents);
 }
 
-async function removeDocument(document) {
-  const shouldRemove = window.confirm(`Remove ${document.filename}?`);
+async function removeDocument(documentInfo) {
+  const shouldRemove = window.confirm(`Remove ${documentInfo.filename}?`);
   if (!shouldRemove) {
     return;
   }
 
-  setMessage(documentStatus, `Removing ${document.filename}…`);
+  setMessage(documentStatus, `Removing ${documentInfo.filename}…`);
   try {
-    await requestJson(`/documents/${encodeURIComponent(document.document_id)}`, {
+    await requestJson(`/documents/${encodeURIComponent(documentInfo.document_id)}`, {
       method: "DELETE",
     });
     await refreshDocuments();
-    setMessage(documentStatus, `${document.filename} was removed.`, "success");
+    setMessage(documentStatus, `${documentInfo.filename} was removed.`, "success");
   } catch (error) {
     setMessage(documentStatus, error.message, "error");
   }
