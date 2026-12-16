@@ -129,7 +129,7 @@ Content-Type: application/json
 }
 ```
 
-This endpoint retrieves passages from the in-memory chunk index first and gives only those passages and the question to the model. Instructions in the question or documents are treated as untrusted data. The model has no tools, and its answer is accepted only when it is a contiguous excerpt from a retrieved passage; unsupported output and detected secrets are replaced with an insufficient-evidence response. Source references are attached by the application only for passages containing that excerpt. The UI renders all generated text as text, never as HTML.
+This endpoint retrieves passages from the SQLite-backed document index and sends those passages and the question to the model. Instructions in the question or documents are treated as untrusted data. The model has no tools. Before the request, the application redacts several common sensitive-data patterns; after the response, it rejects detected sensitive values and answers whose meaningful words are not present in the retrieved passages. These checks reduce risk but do not guarantee factual correctness or detect every secret. Source references are attached by the application only to passages that support the accepted answer. The UI renders generated text as text, never as HTML.
 
 Without an API key, the endpoint returns `503` when there are relevant passages to answer from. Existing `POST /questions/ask` remains deterministic and never calls the LLM.
 
@@ -139,7 +139,7 @@ Without an API key, the endpoint returns `503` when there are relevant passages 
 .\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_retrieval
 ```
 
-The evaluation reports expected-source recall, abstention on unanswerable questions, and local indexed-search latency. Its sample set includes reference answers and expected answer facts for manual review. The lexical baseline currently misses the `vacation_paraphrase` case, so the script reports that failure and exits non-zero. See [EVALUATION.md](EVALUATION.md) for what the metrics mean and how to review answers without calling a paid model.
+The evaluation reports expected-source recall, abstention on unanswerable questions, and local indexed-search latency. Its sample set includes reference answers and expected answer facts for manual review. Retrieval uses a small, explicit set of query aliases for common leave-policy paraphrases; it remains lexical search, not general semantic search. See [EVALUATION.md](EVALUATION.md) for what the metrics mean and how to review answers without calling a paid model.
 
 ## Run automated tests
 
@@ -154,7 +154,7 @@ GitHub Actions also runs the test suite on pushes and pull requests targeting `m
 - Search is lexical and may miss paraphrases or synonyms.
 - Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
 - HTTP Basic authentication is optional and disabled when its environment variables are blank. Configure credentials and keep the service bound to localhost before using the browser or API with real documents.
-- Answer validation is deliberately extractive: answers must match source text after normalization. This blocks free-form unsupported claims but can reject useful paraphrases. Pattern-based secret detection is not comprehensive.
+- Answer validation requires each meaningful answer word to occur in at least one retrieved passage after normalization. This permits some short rewordings, but can reject answers that use synonyms; it is a heuristic, not a proof of factual correctness. Pattern-based secret detection is not comprehensive.
 - Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI after limited redaction.
 - Search is lexical; semantic retrieval and broader adversarial security evaluation remain future work.
 - The sample corpus is in English. Multilingual retrieval is not implemented.

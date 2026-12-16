@@ -25,6 +25,22 @@ def test_index_builds_chunks_from_documents_on_startup(tmp_path: Path) -> None:
     assert results[0].chunk_id
 
 
+def test_sqlite_index_finds_known_leave_policy_paraphrase(tmp_path: Path) -> None:
+    documents = tmp_path / "documents"
+    documents.mkdir()
+    policy = documents / "leave-policy.md"
+    policy.write_text(
+        "Employees receive 25 days of annual leave per year.",
+        encoding="utf-8",
+    )
+    index = SQLiteDocumentIndex(documents, tmp_path / "document-index.sqlite3")
+
+    results = index.search("What amount of time off is granted annually?")
+
+    assert results
+    assert results[0].source == "leave-policy.md"
+
+
 def test_index_refreshes_and_removes_a_document(tmp_path: Path) -> None:
     documents = tmp_path / "documents"
     documents.mkdir()

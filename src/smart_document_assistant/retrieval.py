@@ -14,11 +14,11 @@ from .document_reader import (
     SearchResult,
     chunk_id_for,
     document_id_for,
+    expand_query_tokens,
     find_documents,
     load_document,
     score_chunk,
     split_into_chunks,
-    tokenize,
 )
 
 
@@ -91,7 +91,7 @@ class InMemoryDocumentIndex:
         if top_k < 1:
             raise ValueError("top_k must be greater than zero")
 
-        question_tokens = tokenize(question)
+        question_tokens = expand_query_tokens(question)
         if not question_tokens:
             return []
 
@@ -253,7 +253,7 @@ class SQLiteDocumentIndex:
         if top_k < 1:
             raise ValueError("top_k must be greater than zero")
 
-        question_tokens = tokenize(question)
+        question_tokens = expand_query_tokens(question)
         if not question_tokens:
             return []
 

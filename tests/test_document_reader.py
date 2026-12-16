@@ -85,6 +85,22 @@ def test_search_returns_ranked_passages_with_source_metadata(
     assert results[0].chunk_index == 1
 
 
+def test_search_expands_known_leave_policy_paraphrases(tmp_path: Path) -> None:
+    policy = tmp_path / "leave-policy.md"
+    policy.write_text(
+        "Employees receive 25 days of annual leave per year.",
+        encoding="utf-8",
+    )
+
+    results = search_documents(
+        "What amount of time off is granted annually?",
+        [policy],
+    )
+
+    assert results
+    assert results[0].source == "leave-policy.md"
+
+
 def test_search_skips_empty_documents_and_returns_no_unrelated_matches(
     tmp_path: Path,
 ) -> None:

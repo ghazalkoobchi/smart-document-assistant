@@ -8,13 +8,19 @@ Run the offline retrieval report with:
 .\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_retrieval
 ```
 
-The evaluator builds the same in-memory chunk index used by the API, then reports:
+The evaluator builds a temporary in-memory index from the sample documents so
+retrieval can be measured without starting the API or touching its SQLite index.
+It reports:
 
 - Expected-source recall at the top three retrieved chunks for answerable questions.
 - Correct abstentions for questions that the sample documents cannot answer.
 - Average local indexed-search latency. This is a small local measurement, not a production benchmark.
 
-The current lexical baseline is expected to miss `vacation_paraphrase`: it does not yet understand that “time off” is a paraphrase of “annual leave.” The report returns a non-zero exit code while any case fails. Keep this failure visible rather than treating a partial score as a passing benchmark.
+The retrieval implementation includes a small, explicit alias list for the sample
+leave-policy paraphrases, including “time off” and “annual leave.” This is a
+targeted lexical improvement, not general semantic understanding. The report
+returns a non-zero exit code while any case fails. Keep this failure visible
+rather than treating a partial score as a passing benchmark.
 
 ## Answer review
 

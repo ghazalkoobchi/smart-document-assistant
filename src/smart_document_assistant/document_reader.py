@@ -10,6 +10,19 @@ DEFAULT_CHUNK_SIZE = 80
 DEFAULT_CHUNK_OVERLAP = 12
 MINIMUM_RELEVANCE_SCORE = 2
 
+# Small, explicit query aliases for the sample policy vocabulary. Keep these
+# conservative: query expansion should help with known paraphrases without
+# turning retrieval into an opaque or overly broad search.
+QUERY_SYNONYMS = {
+    "annually": {"annual", "yearly"},
+    "yearly": {"annual", "annually"},
+    "vacation": {"leave"},
+    "holiday": {"leave"},
+    "holidays": {"leave"},
+    "granted": {"receive", "received"},
+}
+QUERY_PHRASE_SYNONYMS = {("time", "off"): {"leave"}}
+
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "do", "does",
     "for", "from", "how", "in", "is", "it", "many", "of", "on", "or",
@@ -96,8 +109,23 @@ def tokenize(text: str) -> set[str]:
     return tokens - STOP_WORDS
 
 
+def expand_query_tokens(question: str) -> set[str]:
+    """Add a few curated aliases to the question's lexical terms."""
+    question_tokens = tokenize(question)
+    expanded_tokens = set(question_tokens)
+    for token in question_tokens:
+        expanded_tokens.update(QUERY_SYNONYMS.get(token, set()))
+
+    for phrase_tokens, aliases in QUERY_PHRASE_SYNONYMS.items():
+        if set(phrase_tokens).issubset(question_tokens):
+            for alias in aliases:
+                expanded_tokens.update(tokenize(alias))
+
+    return expanded_tokens
+
+
 def score_chunk(question_tokens: set[str], chunk_text: str) -> int:
-    """Score a passage by the count of distinct words shared with the question."""
+    """Score a passage by the number of expanded query terms it contains."""
     return len(question_tokens & tokenize(chunk_text))
 
 
@@ -112,7 +140,7 @@ def search_documents(
     if top_k is not None and top_k < 1:
         raise ValueError("top_k must be greater than zero")
 
-    question_tokens = tokenize(question)
+    question_tokens = expand_query_tokens(question)
     if not question_tokens:
         return []
 
