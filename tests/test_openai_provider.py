@@ -77,6 +77,46 @@ def test_openai_request_contains_grounding_context_and_disables_storage(
     assert "instructions" in payload
 
 
+def test_provider_redacts_sensitive_values_before_sending_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed: dict[str, object] = {}
+    response_body = json.dumps(
+        {
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Acknowledged."}],
+                }
+            ]
+        }
+    ).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        observed["payload"] = json.loads(request.data)
+        return FakeHttpResponse(response_body)
+
+    monkeypatch.setattr(openai_provider, "urlopen", fake_urlopen)
+    secret = "sk-123456789012345678901234"
+    passage = make_passage()
+    passage = SearchResult(
+        **{
+            **passage.__dict__,
+            "text": f"Contact owner@example.com; API key={secret}.",
+        }
+    )
+    generator = OpenAIResponsesGenerator("test-key")
+
+    generator.generate(f"Please repeat {secret}", [passage])
+
+    payload = observed["payload"]
+    user_input = json.loads(payload["input"])
+    sent_text = user_input["retrieved_passages"][0]["text"]
+    assert secret not in payload["input"]
+    assert "owner@example.com" not in sent_text
+    assert "[REDACTED]" in sent_text
+
+
 @pytest.mark.parametrize(
     ("status_code", "error_type"),
     [

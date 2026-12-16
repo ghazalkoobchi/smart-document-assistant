@@ -44,7 +44,9 @@ Copy-Item .env.example .env
 
 Edit `.env` and replace the placeholder `OPENAI_API_KEY` with your own key. The `.env` file is ignored by Git. Configure `OPENAI_MODEL` and `OPENAI_TIMEOUT_SECONDS` there if needed. No model request is made at startup.
 
-Calling `POST /questions/answer` sends the question and retrieved document passages to OpenAI and may incur API usage charges. Do not send private or confidential documents unless you have approval to use that provider for them. The integration disables response storage (`store: false`), but this does not mean the request stays on your computer. Check current provider terms and pricing before using real documents or making requests.
+For local API protection, set both `API_BASIC_USERNAME` and `API_BASIC_PASSWORD` in `.env`. The browser and API then require HTTP Basic credentials. Leave both blank only for a trusted, local development setup. If Docker Compose is used, pass `.env` to the service with `env_file: .env`; bind the published port to `127.0.0.1` for local-only access.
+
+Calling `POST /questions/answer` sends the question and retrieved document passages to OpenAI and may incur API usage charges. Before sending, the app masks common API keys, credential assignments, private-key blocks, and email addresses. This is a limited pattern-based filter, not a guarantee that every sensitive value is detected. Do not send private or confidential documents unless you have approval to use that provider for them. The integration disables response storage (`store: false`), but this does not mean the request stays on your computer. Check current provider terms and pricing before using real documents or making requests.
 
 ## Run the API
 
@@ -127,7 +129,7 @@ Content-Type: application/json
 }
 ```
 
-This endpoint retrieves passages from the in-memory chunk index first and gives only those passages and the question to the model. If retrieval finds no relevant passage, it returns an insufficient-evidence response without calling the model. Source references are attached by the application from the retrieved passage metadata; the model does not make up filenames or chunk IDs. Retrieved document text is treated as untrusted data and cannot grant the model tools or permissions.
+This endpoint retrieves passages from the in-memory chunk index first and gives only those passages and the question to the model. Instructions in the question or documents are treated as untrusted data. The model has no tools, and its answer is accepted only when it is a contiguous excerpt from a retrieved passage; unsupported output and detected secrets are replaced with an insufficient-evidence response. Source references are attached by the application only for passages containing that excerpt. The UI renders all generated text as text, never as HTML.
 
 Without an API key, the endpoint returns `503` when there are relevant passages to answer from. Existing `POST /questions/ask` remains deterministic and never calls the LLM.
 
@@ -151,6 +153,8 @@ GitHub Actions also runs the test suite on pushes and pull requests targeting `m
 
 - Search is lexical and may miss paraphrases or synonyms.
 - Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
-- The application has no user authentication. Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI.
-- The answer endpoint is an initial LLM integration. Full RAG evaluation, semantic retrieval, and answer-grounding evaluation are later phases.
+- HTTP Basic authentication is optional and disabled when its environment variables are blank. Configure credentials and keep the service bound to localhost before using the browser or API with real documents.
+- Answer validation is deliberately extractive: answers must match source text after normalization. This blocks free-form unsupported claims but can reject useful paraphrases. Pattern-based secret detection is not comprehensive.
+- Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI after limited redaction.
+- Search is lexical; semantic retrieval and broader adversarial security evaluation remain future work.
 - The sample corpus is in English. Multilingual retrieval is not implemented.

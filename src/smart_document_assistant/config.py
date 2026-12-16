@@ -11,6 +11,8 @@ class Settings:
     openai_api_key: str | None
     openai_model: str
     openai_timeout_seconds: float
+    api_basic_username: str | None = None
+    api_basic_password: str | None = None
 
 
 def load_settings() -> Settings:
@@ -33,11 +35,19 @@ def load_settings() -> Settings:
 
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     model = os.getenv("OPENAI_MODEL", "gpt-6.3-astra").strip()
+    basic_username = os.getenv("API_BASIC_USERNAME", "").strip()
+    basic_password = os.getenv("API_BASIC_PASSWORD", "")
     if not model:
         raise ValueError("OPENAI_MODEL cannot be blank")
+    if bool(basic_username) != bool(basic_password):
+        raise ValueError(
+            "API_BASIC_USERNAME and API_BASIC_PASSWORD must be configured together"
+        )
 
     return Settings(
         openai_api_key=api_key or None,
         openai_model=model,
         openai_timeout_seconds=timeout,
+        api_basic_username=basic_username or None,
+        api_basic_password=basic_password or None,
     )

@@ -27,6 +27,24 @@ def test_health_endpoint(client: TestClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_optional_basic_auth_protects_api_routes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("API_BASIC_USERNAME", "local-user")
+    monkeypatch.setenv("API_BASIC_PASSWORD", "local-password")
+    client = TestClient(create_app(tmp_path / "documents"))
+
+    assert client.get("/health").status_code == 401
+    assert client.get(
+        "/health", auth=("local-user", "wrong-password")
+    ).status_code == 401
+    response = client.get("/health", auth=("local-user", "local-password"))
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
 def test_openapi_contains_valid_document_and_question_examples(
     client: TestClient,
 ) -> None:

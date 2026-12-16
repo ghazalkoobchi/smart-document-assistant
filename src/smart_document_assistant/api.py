@@ -1,9 +1,11 @@
 """FastAPI application exposing local document search over HTTP."""
 
+import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from .config import load_settings
@@ -45,6 +47,35 @@ def create_app(
     index_database_path: Path | None = None,
 ) -> FastAPI:
     """Create the API app, allowing tests to supply an isolated data directory."""
+    settings = load_settings()
+    dependencies = []
+    if settings.api_basic_username and settings.api_basic_password:
+        basic_auth = HTTPBasic(auto_error=False)
+
+        def require_basic_auth(
+            credentials: HTTPBasicCredentials | None = Depends(basic_auth),
+        ) -> None:
+            username_matches = bool(
+                credentials
+                and secrets.compare_digest(
+                    credentials.username, settings.api_basic_username or ""
+                )
+            )
+            password_matches = bool(
+                credentials
+                and secrets.compare_digest(
+                    credentials.password, settings.api_basic_password or ""
+                )
+            )
+            if not (username_matches and password_matches):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Authentication required.",
+                    headers={"WWW-Authenticate": "Basic"},
+                )
+
+        dependencies.append(Depends(require_basic_auth))
+
     app = FastAPI(
         title="Smart Document Assistant API",
         description=(
@@ -52,7 +83,9 @@ def create_app(
             "and optionally generate answers grounded in those passages."
         ),
         version="0.1.0",
+        dependencies=dependencies,
     )
+
     app.state.documents_directory = documents_directory.resolve()
     if index_database_path is None:
         index_database_path = (
@@ -72,7 +105,6 @@ def create_app(
     )
 
     if answer_generator is None:
-        settings = load_settings()
         if settings.openai_api_key:
             answer_generator = OpenAIResponsesGenerator(
                 api_key=settings.openai_api_key,
