@@ -160,6 +160,14 @@ The evaluation reports expected-source recall, abstention on unanswerable questi
 
 GitHub Actions also runs the test suite on pushes and pull requests targeting `master` with Python 3.10 and 3.13.
 
+## Run offline security evaluation
+
+```powershell
+.\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_security
+```
+
+This deterministic check exercises selected prompt-injection, redaction, unsupported-answer, citation, and provider-request safeguards without making a network request or calling OpenAI. It complements the automated tests; it is not a substitute for a broader red-team review.
+
 ## Limitations and next steps
 
 - Semantic and hybrid modes use a general-purpose multilingual model. The evaluation corpus is small and cannot establish equal quality across languages or domains; similarity scores are not probabilities.
@@ -168,4 +176,4 @@ GitHub Actions also runs the test suite on pushes and pull requests targeting `m
 - Answer validation requires each meaningful answer word to occur in at least one retrieved passage after normalization. This permits some short rewordings, but can reject answers that use synonyms; it is a heuristic, not a proof of factual correctness. Pattern-based secret detection is not comprehensive.
 - Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI after limited redaction.
 - Real OpenAI answer generation has not been verified with a live API key; generated Persian and Spanish answers remain unverified.
-- Broader adversarial security evaluation remains future work.
+- The offline security evaluation covers a small set of explicit scenarios. It does not replace broader red-team testing or prove resistance to every prompt-injection or data-exfiltration attempt.

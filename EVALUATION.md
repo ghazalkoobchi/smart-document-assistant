@@ -49,3 +49,18 @@ rather than treating a partial score as passing.
 The automated tests use fake answer generators and mocked provider responses. They check that the model receives retrieved passages, citations come from application metadata, unsupported questions do not call the generator, and provider failures map to safe API errors. They do not measure the factual accuracy of a real model response.
 
 The evaluator and tests never call OpenAI. Manually using `POST /questions/answer` with a configured API key sends document passages to the provider and may incur charges.
+
+## Offline security evaluation
+
+Run the deterministic security scenarios without an API key or network request:
+
+```powershell
+.\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_security
+```
+
+The scenarios check that selected credentials are redacted before provider input,
+the provider request has no tools and does not store the response, supported answers
+retain application-generated citations, unsupported claims are rejected, and a
+secret-bearing answer is not returned. Prompt-injection text is included as
+untrusted passage content. These checks cover known cases only; they do not prove
+that the system resists arbitrary attacks or that model output is factually correct.
