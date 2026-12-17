@@ -73,9 +73,16 @@ def evaluate_case(case: EvaluationCase, index: InMemoryDocumentIndex) -> CaseRes
 def main() -> int:
     """Print per-case results and aggregate retrieval and abstention metrics."""
     with EVALUATION_CASES_FILE.open(encoding="utf-8") as file:
-        cases: list[EvaluationCase] = json.load(file)
+        all_cases: list[EvaluationCase] = json.load(file)
 
     settings = load_settings()
+    cases = [
+        case
+        for case in all_cases
+        if settings.retrieval_mode
+        in case.get("retrieval_modes", ["keyword", "hybrid", "semantic"])
+    ]
+    skipped_cases = len(all_cases) - len(cases)
     embedder = (
         LocalTextEmbedder(settings.embedding_model)
         if settings.retrieval_mode != "keyword"
@@ -86,7 +93,10 @@ def main() -> int:
         embedder=embedder,
         retrieval_mode=settings.retrieval_mode,
     )
-    print(f"Retrieval mode: {settings.retrieval_mode}")
+    print(
+        f"Retrieval mode: {settings.retrieval_mode} | "
+        f"Evaluating {len(cases)} cases; skipped {skipped_cases} mode-specific cases."
+    )
     results = [evaluate_case(case, index) for case in cases]
 
     for result in results:

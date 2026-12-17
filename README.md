@@ -57,7 +57,7 @@ The existing lexical mode is unchanged unless you opt in. Semantic retrieval use
 .\.venv\Scripts\python.exe -m pip install -e ".[semantic]"
 ```
 
-Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/all-MiniLM-L6-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first startup needs network access. The current sample corpus and model are English-focused. Semantic results use an initial cosine cutoff of `0.50`; hybrid ranking combines capped lexical overlap and cosine similarity equally. These are starting heuristics, not calibrated confidence values, and should be reviewed against a larger evaluation set before making quality claims.
+Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/all-MiniLM-L6-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first startup needs network access. The current sample corpus and model are English-focused. Semantic-only retrieval uses an initial cosine cutoff of `0.40`. Hybrid retrieval admits semantic-only candidates at `0.50` and combines capped lexical overlap and cosine similarity equally. These are starting heuristics, not calibrated confidence values, and should be reviewed against a larger evaluation set before making quality claims.
 
 ## Run the API
 

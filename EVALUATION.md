@@ -13,6 +13,9 @@ retrieval can be measured without starting the API or touching its SQLite index.
 It follows `RETRIEVAL_MODE` from the environment, defaulting to `keyword`. Hybrid
 and semantic modes need the optional FastEmbed dependency and a locally cached or
 downloadable embedding model.
+Cases can declare `retrieval_modes` when they specifically measure semantic
+paraphrase handling; the evaluator skips those cases in keyword mode and reports
+the skipped count so that the denominators remain clear.
 It reports:
 
 - Expected-source recall at the top three retrieved chunks for answerable questions.

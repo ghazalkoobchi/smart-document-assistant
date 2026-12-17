@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+import re
 import sqlite3
 import struct
 from typing import Protocol
@@ -23,7 +24,8 @@ from .document_reader import (
     split_into_chunks,
 )
 
-MINIMUM_SEMANTIC_SCORE = 0.50
+MINIMUM_SEMANTIC_SCORE = 0.40
+MINIMUM_HYBRID_SEMANTIC_SCORE = 0.50
 
 
 class TextEmbedder(Protocol):
@@ -54,6 +56,17 @@ def _deserialize_vector(value: bytes) -> list[float]:
         raise ValueError("Stored embedding has an invalid byte length")
     dimensions = len(value) // 4
     return list(struct.unpack(f"<{dimensions}f", value))
+
+
+def _checkin_checkout_conflict(question: str, passage: str) -> bool:
+    """Reject a passage about check-out when the question asks about check-in, and vice versa."""
+    normalized_question = re.sub(r"[-\s]+", " ", question.casefold())
+    normalized_passage = re.sub(r"[-\s]+", " ", passage.casefold())
+    asks_checkin = bool(re.search(r"\bcheck (?:in|into)\b", normalized_question))
+    asks_checkout = bool(re.search(r"\bcheck out\b", normalized_question))
+    passage_checkin = bool(re.search(r"\bcheck (?:in|into)\b", normalized_passage))
+    passage_checkout = bool(re.search(r"\bcheck out\b", normalized_passage))
+    return (asks_checkin and passage_checkout) or (asks_checkout and passage_checkin)
 
 
 @dataclass(frozen=True)
@@ -156,6 +169,8 @@ class InMemoryDocumentIndex:
 
         results: list[SearchResult] = []
         for passage in self._passages:
+            if _checkin_checkout_conflict(question, passage.text):
+                continue
             score = score_chunk(question_tokens, passage.text)
             semantic_score = (
                 _cosine_similarity(query_vector, self._vectors[passage.chunk_id])
@@ -169,7 +184,7 @@ class InMemoryDocumentIndex:
             if (
                 self._retrieval_mode == "hybrid"
                 and score < MINIMUM_RELEVANCE_SCORE
-                and semantic_score < MINIMUM_SEMANTIC_SCORE
+                and semantic_score < MINIMUM_HYBRID_SEMANTIC_SCORE
             ):
                 continue
 
@@ -450,6 +465,8 @@ class SQLiteDocumentIndex:
 
         results: list[SearchResult] = []
         for row in rows:
+            if _checkin_checkout_conflict(question, row["text"]):
+                continue
             score = score_chunk(question_tokens, row["text"])
             semantic_score = (
                 _cosine_similarity(query_vector, self._vectors[row["chunk_id"]])
@@ -463,7 +480,7 @@ class SQLiteDocumentIndex:
             if (
                 self._retrieval_mode == "hybrid"
                 and score < MINIMUM_RELEVANCE_SCORE
-                and semantic_score < MINIMUM_SEMANTIC_SCORE
+                and semantic_score < MINIMUM_HYBRID_SEMANTIC_SCORE
             ):
                 continue
             results.append(

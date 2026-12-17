@@ -46,5 +46,47 @@
     "answerable": false,
     "reference_answer": "The available documents do not specify the office country.",
     "expected_answer_facts": ["not specified", "documents"]
+  },
+  {
+    "id": "office_open_days_paraphrase",
+    "question": "On what days is the office open?",
+    "expected_source": "working-hours.txt",
+    "answerable": true,
+    "reference_answer": "The office is open Monday to Friday.",
+    "expected_answer_facts": ["Monday to Friday"],
+    "retrieval_modes": ["hybrid", "semantic"]
+  },
+  {
+    "id": "hotel_checkout_paraphrase",
+    "question": "At what time are hotel guests required to leave?",
+    "expected_source": "hotel-rules.md",
+    "answerable": true,
+    "reference_answer": "Guests must check out by 11:00 AM.",
+    "expected_answer_facts": ["11:00 AM"],
+    "retrieval_modes": ["hybrid", "semantic"]
+  },
+  {
+    "id": "parental_leave_unanswerable",
+    "question": "What parental leave benefits are available?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "The available documents do not describe parental leave benefits.",
+    "expected_answer_facts": ["not described", "documents"]
+  },
+  {
+    "id": "hotel_checkin_unanswerable",
+    "question": "Can guests check into the hotel before noon?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "The available documents specify checkout time, not check-in time.",
+    "expected_answer_facts": ["check-in time", "not specified"]
+  },
+  {
+    "id": "remote_work_unanswerable",
+    "question": "Does the policy mention working remotely?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "The available documents do not mention remote work.",
+    "expected_answer_facts": ["remote work", "not mentioned"]
   }
 ]
