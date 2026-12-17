@@ -4,8 +4,11 @@ from collections.abc import Sequence
 from pathlib import Path
 import os
 
+from .document_reader import normalize_text
 
-DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+DEFAULT_EMBEDDING_MODEL = (
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+)
 
 
 class LocalTextEmbedder:
@@ -29,5 +32,5 @@ class LocalTextEmbedder:
         """Return normalized vectors for each input text."""
         return [
             [float(value) for value in vector]
-            for vector in self._model.embed(list(texts))
+            for vector in self._model.embed([normalize_text(text) for text in texts])
         ]

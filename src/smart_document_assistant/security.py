@@ -2,7 +2,7 @@
 
 import re
 
-from .document_reader import STOP_WORDS, SearchResult
+from .document_reader import ALL_STOP_WORDS, SearchResult, normalize_text
 
 REDACTED_MARKER = "[REDACTED]"
 
@@ -52,7 +52,7 @@ def is_answer_supported_by_passages(
     names, dates, numbers, or other content absent from the source passages.
     """
     answer_tokens = _comparison_tokens(answer)
-    answer_content = set(answer_tokens) - STOP_WORDS
+    answer_content = set(answer_tokens) - ALL_STOP_WORDS
     if not answer_content:
         return False
 
@@ -64,7 +64,8 @@ def is_answer_supported_by_passages(
 
 
 def _comparison_tokens(text: str) -> list[str]:
-    normalized = _ZERO_MINUTE_TIME.sub(r"\1 \2m", text.casefold())
+    normalized_text = normalize_text(text)
+    normalized = _ZERO_MINUTE_TIME.sub(r"\1 \2m", normalized_text)
     return re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
 
 

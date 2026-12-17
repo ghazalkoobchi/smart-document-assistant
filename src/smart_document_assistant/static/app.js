@@ -23,6 +23,9 @@ function textElement(tagName, className, text) {
   if (className) {
     element.className = className;
   }
+  if (["answer-text", "passage-text"].includes(className)) {
+    element.dir = "auto";
+  }
   element.textContent = text;
   return element;
 }

@@ -20,12 +20,36 @@ from .document_reader import (
     expand_query_tokens,
     find_documents,
     load_document,
+    normalize_text,
     score_chunk,
     split_into_chunks,
 )
 
-MINIMUM_SEMANTIC_SCORE = 0.40
-MINIMUM_HYBRID_SEMANTIC_SCORE = 0.50
+MINIMUM_SEMANTIC_SCORE = 0.55
+MINIMUM_HYBRID_SEMANTIC_SCORE = 0.56
+_STAY_ACTION_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "checkin": tuple(
+        re.compile(pattern)
+        for pattern in (
+            r"\bcheck (?:in|into)\b",
+            r"\b(?:registrarse|registro de entrada|entrada al hotel)\b",
+            r"(?:ورود|وارد شدن).{0,30}(?:هتل|اتاق)",
+            r"(?:هتل|اتاق).{0,30}ورود",
+        )
+    ),
+    "checkout": tuple(
+        re.compile(pattern)
+        for pattern in (
+            r"\bcheck out\b",
+            r"\b(?:salir|salida|abandonar).{0,40}(?:hotel|habitacion)\b",
+            r"\b(?:hotel|habitacion).{0,40}(?:salir|salida|abandonar)\b",
+            r"\b(?:guests?|visitors?|travelers?).{0,40}(?:leave|depart)\b",
+            r"\b(?:leave|depart).{0,40}(?:hotel|room)\b",
+            r"(?:تحویل|تخلیه|ترک|خروج).{0,30}(?:اتاق|هتل)",
+            r"(?:اتاق|هتل).{0,50}(?:تحویل|تخلیه|ترک|خروج)",
+        )
+    ),
+}
 
 
 class TextEmbedder(Protocol):
@@ -59,14 +83,22 @@ def _deserialize_vector(value: bytes) -> list[float]:
 
 
 def _checkin_checkout_conflict(question: str, passage: str) -> bool:
-    """Reject a passage about check-out when the question asks about check-in, and vice versa."""
-    normalized_question = re.sub(r"[-\s]+", " ", question.casefold())
-    normalized_passage = re.sub(r"[-\s]+", " ", passage.casefold())
-    asks_checkin = bool(re.search(r"\bcheck (?:in|into)\b", normalized_question))
-    asks_checkout = bool(re.search(r"\bcheck out\b", normalized_question))
-    passage_checkin = bool(re.search(r"\bcheck (?:in|into)\b", normalized_passage))
-    passage_checkout = bool(re.search(r"\bcheck out\b", normalized_passage))
-    return (asks_checkin and passage_checkout) or (asks_checkout and passage_checkin)
+    """Reject passages about hotel arrival when asked about departure, or vice versa."""
+
+    def stay_action(text: str) -> str | None:
+        normalized = re.sub(r"[-\s]+", " ", normalize_text(text))
+        for action, patterns in _STAY_ACTION_PATTERNS.items():
+            if any(pattern.search(normalized) for pattern in patterns):
+                return action
+        return None
+
+    question_action = stay_action(question)
+    passage_action = stay_action(passage)
+    return (
+        question_action is not None
+        and passage_action is not None
+        and question_action != passage_action
+    )
 
 
 @dataclass(frozen=True)

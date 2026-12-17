@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 import re
+import unicodedata
 
 SUPPORTED_EXTENSIONS = {".md", ".txt"}
 DEFAULT_CHUNK_SIZE = 80
@@ -29,6 +30,31 @@ STOP_WORDS = {
     "should", "the", "to", "was", "what", "when", "where", "which",
     "who", "why", "with",
 }
+
+SPANISH_STOP_WORDS = {
+    "a", "al", "algo", "algunas", "algunos", "como", "con", "cual",
+    "cuando", "de", "del", "donde", "el", "ella", "ellas", "ellos",
+    "en", "es", "esa", "esas", "ese", "eso", "esos", "esta", "estas",
+    "este", "esto", "estos", "la", "las", "lo", "los", "mas", "mi",
+    "mis", "muchas", "muchos", "o", "para", "pero", "por", "que", "se",
+    "su", "sus", "un", "una", "unas", "uno", "unos", "y",
+}
+
+PERSIAN_STOP_WORDS = {
+    "از", "با", "برای", "به", "تا", "در", "را", "روی", "و", "یک",
+    "این", "آن", "او", "ما", "شما", "آنها", "چه", "چند", "چگونه",
+    "کجا", "کی", "آیا", "هم", "اما",
+}
+
+ALL_STOP_WORDS = STOP_WORDS | SPANISH_STOP_WORDS | PERSIAN_STOP_WORDS
+_PERSIAN_TRANSLATION = str.maketrans({
+    "ي": "ی",
+    "ى": "ی",
+    "ك": "ک",
+    "ـ": "",
+    "\u200c": " ",
+    "\u200d": "",
+})
 
 
 @dataclass(frozen=True)
@@ -105,9 +131,23 @@ def split_into_chunks(
 
 
 def tokenize(text: str) -> set[str]:
-    """Normalize text into unique words while ignoring common English words."""
-    tokens = set(re.findall(r"\w+", text.casefold()))
-    return tokens - STOP_WORDS
+    """Normalize Unicode text into unique words, excluding common stop words."""
+    tokens = set(re.findall(r"\w+", normalize_text(text)))
+    return tokens - ALL_STOP_WORDS
+
+
+def normalize_text(text: str) -> str:
+    """Normalize Unicode, Persian letter variants, marks, and decimal digits."""
+    normalized = unicodedata.normalize("NFKC", text).translate(_PERSIAN_TRANSLATION)
+    characters: list[str] = []
+    for character in normalized:
+        if unicodedata.category(character) == "Mn":
+            continue
+        try:
+            characters.append(str(unicodedata.decimal(character)))
+        except ValueError:
+            characters.append(character)
+    return "".join(characters).casefold()
 
 
 def expand_query_tokens(question: str) -> set[str]:

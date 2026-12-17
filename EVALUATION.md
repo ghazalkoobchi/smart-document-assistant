@@ -13,6 +13,9 @@ retrieval can be measured without starting the API or touching its SQLite index.
 It follows `RETRIEVAL_MODE` from the environment, defaulting to `keyword`. Hybrid
 and semantic modes need the optional FastEmbed dependency and a locally cached or
 downloadable embedding model.
+The sample corpus now includes English, Spanish, and Persian documents. The
+multilingual model is downloaded separately on first semantic or hybrid startup;
+keyword mode does not need it.
 Cases can declare `retrieval_modes` when they specifically measure semantic
 paraphrase handling; the evaluator skips those cases in keyword mode and reports
 the skipped count so that the denominators remain clear.
@@ -32,11 +35,12 @@ is returned. These metrics summarize retrieval behavior, not answer-generation
 factuality.
 
 Keyword retrieval includes a small, explicit alias list for sample leave-policy
-paraphrases. Hybrid and semantic scoring are general-purpose embedding similarity,
-not evidence of domain-level accuracy. This small corpus is useful for catching
-regressions, but it is too limited to choose a production cutoff or prove that one
-mode is broadly better. The report returns a non-zero exit code while any case
-fails; keep this failure visible rather than treating a partial score as passing.
+paraphrases and Unicode normalization for Persian. Hybrid and semantic scoring
+use multilingual embeddings, not evidence of domain-level accuracy. This small
+corpus is useful for catching regressions, but it is too limited to choose a
+production cutoff or prove equal quality across languages. The report returns a
+non-zero exit code while any applicable case fails; keep this failure visible
+rather than treating a partial score as passing.
 
 ## Answer review
 

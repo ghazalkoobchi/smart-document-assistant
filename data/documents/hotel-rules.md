@@ -1,0 +1,1 @@
+Guests must check out by 11:00 AM.

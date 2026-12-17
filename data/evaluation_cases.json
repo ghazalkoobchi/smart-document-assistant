@@ -88,5 +88,53 @@
     "answerable": false,
     "reference_answer": "The available documents do not mention remote work.",
     "expected_answer_facts": ["remote work", "not mentioned"]
+  },
+  {
+    "id": "spanish_leave_days",
+    "question": "¿Cuántos días de vacaciones reciben los empleados cada año?",
+    "expected_source": "leave-policy-es.md",
+    "answerable": true,
+    "reference_answer": "Los empleados reciben 25 días de vacaciones anuales.",
+    "expected_answer_facts": ["25 días", "vacaciones anuales"]
+  },
+  {
+    "id": "spanish_office_hours",
+    "question": "¿Cuál es el horario de oficina?",
+    "expected_source": "working-hours-es.txt",
+    "answerable": true,
+    "reference_answer": "El horario es de 09:00 a 17:00, de lunes a viernes.",
+    "expected_answer_facts": ["09:00", "17:00", "lunes a viernes"]
+  },
+  {
+    "id": "spanish_office_address_unanswerable",
+    "question": "¿Cuál es la dirección de la oficina?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "Los documentos disponibles no indican la dirección de la oficina.",
+    "expected_answer_facts": ["no indican", "dirección"]
+  },
+  {
+    "id": "persian_leave_days",
+    "question": "کارمندان هر سال چند روز مرخصی می‌گیرند؟",
+    "expected_source": "leave-policy-fa.md",
+    "answerable": true,
+    "reference_answer": "کارمندان هر سال ۲۵ روز مرخصی سالانه دریافت می‌کنند.",
+    "expected_answer_facts": ["۲۵ روز", "مرخصی سالانه"]
+  },
+  {
+    "id": "persian_office_hours",
+    "question": "ساعات کاری دفتر از چه روزهایی است؟",
+    "expected_source": "working-hours-fa.txt",
+    "answerable": true,
+    "reference_answer": "ساعات کاری از دوشنبه تا جمعه، ۰۹:۰۰ تا ۱۷:۰۰ است.",
+    "expected_answer_facts": ["دوشنبه تا جمعه", "۰۹:۰۰", "۱۷:۰۰"]
+  },
+  {
+    "id": "persian_office_address_unanswerable",
+    "question": "نشانی دفتر شرکت کجاست؟",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "اسناد موجود نشانی دفتر شرکت را مشخص نمی‌کنند.",
+    "expected_answer_facts": ["نشانی", "مشخص نمی‌کنند"]
   }
 ]

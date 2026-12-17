@@ -14,7 +14,9 @@ class Settings:
     api_basic_username: str | None = None
     api_basic_password: str | None = None
     retrieval_mode: str = "keyword"
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_model: str = (
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    )
 
 
 def load_settings() -> Settings:
@@ -41,7 +43,8 @@ def load_settings() -> Settings:
     basic_password = os.getenv("API_BASIC_PASSWORD", "")
     retrieval_mode = os.getenv("RETRIEVAL_MODE", "keyword").strip().casefold()
     embedding_model = os.getenv(
-        "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+        "EMBEDDING_MODEL",
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     ).strip()
     if not model:
         raise ValueError("OPENAI_MODEL cannot be blank")

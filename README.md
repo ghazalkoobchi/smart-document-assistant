@@ -4,11 +4,11 @@ A small Python application that searches local Markdown and plain-text documents
 
 ## Current capabilities
 
-- Reads `.md` and `.txt` files from `data/documents/`.
+- Reads UTF-8 `.md` and `.txt` files from `data/documents/` in English, Spanish, and Persian.
 - Splits text into overlapping word-based chunks and retains stable document and chunk identifiers.
 - Stores prepared document chunks in a local SQLite index and synchronizes it with source files at startup.
 - Uses transparent lexical word-overlap scoring by default; optional modes add local semantic scoring.
-- Offers opt-in hybrid or semantic retrieval with local embeddings; keyword search remains the default and needs no model download.
+- Offers opt-in hybrid or semantic retrieval with a multilingual local embedding model; keyword search remains the default and needs no model download.
 - Exposes health, document ingestion, document listing, and question-search endpoints with FastAPI and Pydantic validation.
 - Supports deleting an ingested document by its document ID.
 - Can optionally generate document-grounded answers through the OpenAI Responses API.
@@ -20,7 +20,7 @@ Keyword search remains available without an API key. Model answers are a separat
 
 The Python application lives in `src/smart_document_assistant/`. `api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently. Tests live in `tests/`, sample documents and evaluation data in `data/`, and browser assets beside the application package in `src/smart_document_assistant/static/`.
 
-Keyword mode is the default. In hybrid or semantic mode, FastEmbed runs the selected ONNX embedding model locally and stores vectors in SQLite by chunk and model, then loads them into memory at startup; only missing vectors are generated again. API uploads and deletions update the active index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git. The first semantic-mode startup downloads the model unless it is already cached.
+Keyword mode is the default. Text search normalizes Unicode, Persian Arabic-letter variants, Persian/Arabic digits, and Persian half-spaces before token matching. In hybrid or semantic mode, FastEmbed runs the selected ONNX embedding model locally and stores vectors in SQLite by chunk and model, then loads them into memory at startup; only missing vectors are generated again. API uploads and deletions update the active index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git. The first semantic-mode startup downloads the model unless it is already cached. The browser interface remains in English, while question fields and retrieved or generated text use automatic text direction for right-to-left content.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ The existing lexical mode is unchanged unless you opt in. Semantic retrieval use
 .\.venv\Scripts\python.exe -m pip install -e ".[semantic]"
 ```
 
-Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/all-MiniLM-L6-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first startup needs network access. The current sample corpus and model are English-focused. Semantic-only retrieval uses an initial cosine cutoff of `0.40`. Hybrid retrieval admits semantic-only candidates at `0.50` and combines capped lexical overlap and cosine similarity equally. These are starting heuristics, not calibrated confidence values, and should be reviewed against a larger evaluation set before making quality claims.
+Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first semantic-mode startup needs network access. The repository includes small English, Spanish, and Persian sample documents and an offline evaluation set for all three languages. Semantic-only retrieval uses an initial cosine cutoff of `0.40`. Hybrid retrieval admits semantic-only candidates at `0.50` and combines capped lexical overlap and cosine similarity equally. These are starting heuristics, not calibrated confidence values; review evaluation results before making quality claims.
 
 ## Run the API
 
@@ -150,7 +150,7 @@ Without an API key, the endpoint returns `503` when there are relevant passages 
 .\.venv\Scripts\python.exe -m smart_document_assistant.evaluate_retrieval
 ```
 
-The evaluation reports expected-source recall, abstention on unanswerable questions, and local indexed-search latency. It follows `RETRIEVAL_MODE`, so it can compare keyword, hybrid, or semantic retrieval over the same sample set. Its sample set is small and English-focused; treat results as a development check, not as evidence of general retrieval quality. It includes reference answers and expected answer facts for manual review. See [EVALUATION.md](EVALUATION.md) for metric definitions and review guidance.
+The evaluation reports expected-source recall, abstention on unanswerable questions, ranking metrics, and local indexed-search latency. It follows `RETRIEVAL_MODE`, so it can compare keyword, hybrid, or semantic retrieval over the same English, Spanish, and Persian samples. The corpus is deliberately small; treat results as a development check, not evidence of production-level or general multilingual quality. It includes reference answers and expected answer facts for manual review. See [EVALUATION.md](EVALUATION.md) for metric definitions and review guidance.
 
 ## Run automated tests
 
@@ -162,10 +162,10 @@ GitHub Actions also runs the test suite on pushes and pull requests targeting `m
 
 ## Limitations and next steps
 
-- Semantic and hybrid modes use a general-purpose English model and require evaluation on the target document domain; similarity scores are not probabilities.
+- Semantic and hybrid modes use a general-purpose multilingual model. The evaluation corpus is small and cannot establish equal quality across languages or domains; similarity scores are not probabilities.
 - Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
 - HTTP Basic authentication is optional and disabled when its environment variables are blank. Configure credentials and keep the service bound to localhost before using the browser or API with real documents.
 - Answer validation requires each meaningful answer word to occur in at least one retrieved passage after normalization. This permits some short rewordings, but can reject answers that use synonyms; it is a heuristic, not a proof of factual correctness. Pattern-based secret detection is not comprehensive.
 - Source files and the SQLite index remain local unless the optional LLM answer endpoint is used, which sends the question and retrieved passages to OpenAI after limited redaction.
+- Real OpenAI answer generation has not been verified with a live API key; generated Persian and Spanish answers remain unverified.
 - Broader adversarial security evaluation remains future work.
-- The sample corpus is in English. Multilingual retrieval is not implemented.
