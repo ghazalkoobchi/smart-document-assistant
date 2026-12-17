@@ -9,6 +9,7 @@ description = "A local document search API built as a learning project"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115,<1.0",
+    "openpyxl>=3.1,<4.0",
     "pydantic>=2.10,<3.0",
     "pypdf>=6.0,<7.0",
     "python-docx>=1.2,<2.0",

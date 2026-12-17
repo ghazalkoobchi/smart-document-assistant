@@ -1,11 +1,11 @@
 # Smart Document Assistant
 
-A small Python application that extracts and searches local Markdown, plain-text, PDF, and Word documents and exposes the results through a REST API.
+A small Python application that extracts and searches local Markdown, plain-text, PDF, Word, and Excel documents and exposes the results through a REST API.
 
 ## Current capabilities
 
-- Reads UTF-8 `.md` and `.txt` files, text-based `.pdf` files, and `.docx` files from `data/documents/` in English, Spanish, and Persian.
-- Enforces a 1 MB upload limit and extracts PDF text layers and DOCX paragraphs/tables locally.
+- Reads UTF-8 `.md` and `.txt` files, text-based `.pdf` files, `.docx` files, and `.xlsx` workbooks from `data/documents/` in English, Spanish, and Persian.
+- Enforces a 1 MB upload limit and extracts PDF text layers, DOCX paragraphs/tables, and visible XLSX worksheet cells locally.
 - Splits text into overlapping word-based chunks and retains stable document and chunk identifiers.
 - Stores prepared document chunks in a local SQLite index and synchronizes it with source files at startup.
 - Uses transparent lexical word-overlap scoring by default; optional modes add local semantic scoring.
@@ -15,7 +15,7 @@ A small Python application that extracts and searches local Markdown, plain-text
 - Can optionally generate document-grounded answers through the OpenAI Responses API.
 - Includes an offline retrieval evaluation set and automated tests.
 
-Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The SQLite database stores derived chunks and identifiers; original documents remain local. Neither is committed to Git. PDF and DOCX text extraction happens locally. Scanned PDFs need OCR and are not supported.
+Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The SQLite database stores derived chunks and identifiers; original documents remain local. Neither is committed to Git. PDF, DOCX, and XLSX text extraction happens locally. Scanned PDFs need OCR and are not supported.
 
 ## Architecture
 
@@ -71,7 +71,7 @@ The browser interface is at `http://127.0.0.1:8000/`.
 
 ## Use the browser interface
 
-Open `http://127.0.0.1:8000/` after starting the API. Choose a `.md`, `.txt`, `.pdf`, or `.docx` document (up to 1 MB) to add it, then use **Find passages** to search locally. PDF text is extracted from text layers; scanned pages do not work because OCR is not included. **Generate grounded answer** is a separate action that sends retrieved text to OpenAI and may incur API usage charges. The interface displays matching passages, generated answers, source names, chunk IDs, and understandable errors. Document text is rendered as text rather than HTML.
+Open `http://127.0.0.1:8000/` after starting the API. Choose a `.md`, `.txt`, `.pdf`, `.docx`, or `.xlsx` document (up to 1 MB) to add it, then use **Find passages** to search locally. PDF text is extracted from text layers; scanned pages do not work because OCR is not included. XLSX uploads include visible worksheets, cell values, and formulas without recalculating them. **Generate grounded answer** is a separate action that sends retrieved text to OpenAI and may incur API usage charges. The interface displays matching passages, generated answers, source names, chunk IDs, and understandable errors. Document text is rendered as text rather than HTML.
 
 ## API examples
 
@@ -97,9 +97,11 @@ Content-Type: application/json
 
 This JSON endpoint remains for UTF-8 Markdown and text content. For browser uploads
 and binary formats, use `POST /documents/upload` with `multipart/form-data` and a
-`file` field. The upload endpoint accepts `.md`, `.txt`, `.pdf`, and `.docx` files
-up to 1 MB and extracts the text locally. Password-protected PDFs and PDFs without
-an extractable text layer are rejected.
+`file` field. The upload endpoint accepts `.md`, `.txt`, `.pdf`, `.docx`, and
+`.xlsx` files up to 1 MB and extracts the text locally. Password-protected PDFs
+and PDFs without an extractable text layer are rejected. XLSX processing skips
+hidden sheets, does not execute formulas, and may use cached formula results from
+the last time Excel saved the workbook.
 
 Uploaded files are saved in `data/documents/`; their prepared chunks are stored in `data/document-index.sqlite3`. Both are local and ignored by Git. Existing filenames are not overwritten.
 
@@ -179,6 +181,7 @@ This deterministic check exercises selected prompt-injection, redaction, unsuppo
 
 - Semantic and hybrid modes use a general-purpose multilingual model. The evaluation corpus is small and cannot establish equal quality across languages or domains; similarity scores are not probabilities.
 - PDF parsing extracts text layers only. OCR, legacy `.doc` files, and layout-faithful table reconstruction are not supported.
+- Excel support is limited to `.xlsx`; legacy `.xls` and macro-enabled `.xlsm` files are not supported. Formula cells are not recalculated, so cached results may be stale.
 - Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
 - HTTP Basic authentication is optional and disabled when its environment variables are blank. Configure credentials and keep the service bound to localhost before using the browser or API with real documents.
 - Answer validation requires each meaningful answer word to occur in at least one retrieved passage after normalization. This permits some short rewordings, but can reject answers that use synonyms; it is a heuristic, not a proof of factual correctness. Pattern-based secret detection is not comprehensive.

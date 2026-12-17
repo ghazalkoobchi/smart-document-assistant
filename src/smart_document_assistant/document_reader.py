@@ -9,10 +9,14 @@ import unicodedata
 from zipfile import BadZipFile, ZipFile
 
 TEXT_EXTENSIONS = {".md", ".txt"}
-SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | {".pdf", ".docx"}
+SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | {".pdf", ".docx", ".xlsx"}
 MAX_DOCUMENT_BYTES = 1_000_000
 MAX_PDF_PAGES = 100
 MAX_DOCX_UNCOMPRESSED_BYTES = 10_000_000
+MAX_XLSX_UNCOMPRESSED_BYTES = 10_000_000
+MAX_XLSX_SHEETS = 50
+MAX_XLSX_CELLS = 100_000
+MAX_XLSX_ITERATED_CELLS = 1_000_000
 DEFAULT_CHUNK_SIZE = 80
 DEFAULT_CHUNK_OVERLAP = 12
 MINIMUM_RELEVANCE_SCORE = 2
@@ -115,7 +119,7 @@ def load_document(file_path: Path) -> str:
 
 
 def extract_document_text(filename: str, content: bytes) -> str:
-    """Extract UTF-8 text, PDF text, or DOCX text from bounded document bytes."""
+    """Extract text from a supported file without executing document content."""
     extension = Path(filename).suffix.casefold()
     if extension not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported document type: {extension}")
@@ -132,7 +136,9 @@ def extract_document_text(filename: str, content: bytes) -> str:
 
     if extension == ".pdf":
         return _extract_pdf_text(content)
-    return _extract_docx_text(content)
+    if extension == ".docx":
+        return _extract_docx_text(content)
+    return _extract_xlsx_text(content)
 
 
 def _extract_pdf_text(content: bytes) -> str:
@@ -164,7 +170,10 @@ def _extract_pdf_text(content: bytes) -> str:
 def _extract_docx_text(content: bytes) -> str:
     try:
         with ZipFile(BytesIO(content)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > MAX_DOCX_UNCOMPRESSED_BYTES:
+            files = archive.infolist()
+            if len(files) > 1_000:
+                raise ValueError("The DOCX file contains too many internal files")
+            if sum(item.file_size for item in files) > MAX_DOCX_UNCOMPRESSED_BYTES:
                 raise ValueError("DOCX expands beyond the 10 MB extraction limit")
     except (BadZipFile, OSError) as exc:
         raise ValueError("The DOCX file is invalid or damaged") from exc
@@ -194,6 +203,151 @@ def _extract_docx_text(content: bytes) -> str:
     text = "\n".join(block for block in blocks if block)
     if not text.strip():
         raise ValueError("The DOCX file contains no extractable text")
+    return text
+
+
+def _extract_xlsx_text(content: bytes) -> str:
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            files = archive.infolist()
+            if len(files) > 1_000:
+                raise ValueError("The XLSX workbook contains too many internal files")
+            if sum(item.file_size for item in files) > MAX_XLSX_UNCOMPRESSED_BYTES:
+                raise ValueError("XLSX expands beyond the 10 MB extraction limit")
+            if "xl/workbook.xml" not in archive.namelist():
+                raise ValueError("The XLSX workbook is invalid or damaged")
+    except (BadZipFile, OSError) as exc:
+        raise ValueError("The XLSX workbook is invalid or damaged") from exc
+
+    try:
+        from openpyxl import load_workbook
+        from openpyxl.utils import get_column_letter
+    except ImportError as exc:
+        raise RuntimeError(
+            "XLSX support requires the openpyxl dependency. Install it with "
+            "'pip install -e .'."
+        ) from exc
+
+    values_workbook = None
+    formulas_workbook = None
+    try:
+        values_workbook = load_workbook(
+            BytesIO(content), read_only=True, data_only=True, keep_links=False
+        )
+        formulas_workbook = load_workbook(
+            BytesIO(content), read_only=True, data_only=False, keep_links=False
+        )
+
+        visible_sheets = [
+            sheet
+            for sheet in values_workbook.worksheets
+            if sheet.sheet_state == "visible"
+        ]
+        formula_sheets = {
+            sheet.title: sheet for sheet in formulas_workbook.worksheets
+        }
+        if not visible_sheets:
+            raise ValueError("The XLSX workbook has no visible worksheets")
+        if len(visible_sheets) > MAX_XLSX_SHEETS:
+            raise ValueError("XLSX workbooks are limited to 50 visible worksheets")
+
+        extracted_lines: list[str] = []
+        non_empty_cell_count = 0
+        iterated_cell_count = 0
+        for value_sheet in visible_sheets:
+            formula_sheet = formula_sheets[value_sheet.title]
+            row_count = value_sheet.max_row or 0
+            column_count = value_sheet.max_column or 0
+            if row_count * column_count > MAX_XLSX_ITERATED_CELLS:
+                raise ValueError(
+                    f"Worksheet '{value_sheet.title}' exceeds the cell scan limit"
+                )
+
+            headers: dict[int, str] = {}
+            header_row_index: int | None = None
+            sheet_lines: list[str] = []
+            value_rows = value_sheet.iter_rows()
+            formula_rows = formula_sheet.iter_rows()
+            for row_index, (value_row, formula_row) in enumerate(
+                zip(value_rows, formula_rows), start=1
+            ):
+                iterated_cell_count += len(value_row)
+                if iterated_cell_count > MAX_XLSX_ITERATED_CELLS:
+                    raise ValueError("XLSX workbooks exceed the cell scan limit")
+                values = [cell.value for cell in value_row]
+                if header_row_index is None and row_index <= 10:
+                    text_headers = {
+                        column_index: value.strip()
+                        for column_index, value in enumerate(values, start=1)
+                        if isinstance(value, str) and value.strip()
+                    }
+                    if len(text_headers) >= 2:
+                        headers = text_headers
+                        header_row_index = row_index
+                        header_text = "; ".join(
+                            f"{get_column_letter(column)}={label}"
+                            for column, label in headers.items()
+                        )
+                        sheet_lines.append(
+                            f"Sheet '{value_sheet.title}' column headers: {header_text}"
+                        )
+                        continue
+
+                row_values: list[str] = []
+                for column_index, (value_cell, formula_cell) in enumerate(
+                    zip(value_row, formula_row), start=1
+                ):
+                    value = value_cell.value
+                    formula = (
+                        formula_cell.value
+                        if formula_cell.data_type == "f"
+                        and isinstance(formula_cell.value, str)
+                        else None
+                    )
+                    if value is None and formula is None:
+                        continue
+
+                    non_empty_cell_count += 1
+                    if non_empty_cell_count > MAX_XLSX_CELLS:
+                        raise ValueError(
+                            "XLSX workbooks are limited to 100,000 populated cells"
+                        )
+
+                    column_letter = get_column_letter(column_index)
+                    label = headers.get(column_index, f"Column {column_letter}")
+                    if formula:
+                        if value is None:
+                            rendered_value = f"formula {formula} (no cached result)"
+                        else:
+                            rendered_value = (
+                                f"{value} (cached result; formula {formula})"
+                            )
+                    else:
+                        rendered_value = str(value)
+                    row_values.append(
+                        f"{label} ({column_letter}{row_index}): {rendered_value}"
+                    )
+
+                if row_values:
+                    sheet_lines.append(
+                        f"Sheet '{value_sheet.title}' row {row_index}: "
+                        + "; ".join(row_values)
+                    )
+
+            extracted_lines.extend(sheet_lines)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("The XLSX workbook could not be read") from exc
+    finally:
+        if values_workbook is not None:
+            values_workbook.close()
+        if formulas_workbook is not None:
+            formulas_workbook.close()
+
+    text = "\n".join(extracted_lines)
+    if not text.strip() or non_empty_cell_count == 0:
+        raise ValueError("The XLSX workbook contains no readable cell values")
     return text
 
 
