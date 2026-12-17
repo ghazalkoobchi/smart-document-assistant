@@ -17,7 +17,16 @@ It reports:
 
 - Expected-source recall at the top three retrieved chunks for answerable questions.
 - Correct abstentions for questions that the sample documents cannot answer.
+- Mean reciprocal rank for the first chunk from the expected source.
+- Top-one correctness and false positives on unsupported questions.
 - Average local indexed-search latency. This is a small local measurement, not a production benchmark.
+
+Expected-source recall asks whether the expected source appears anywhere in the top
+three. Mean reciprocal rank also rewards placing its first relevant chunk closer
+to the top. Top-one correctness counts an answerable case as correct only when
+its expected source is first; an unsupported case is correct only when no source
+is returned. These metrics summarize retrieval behavior, not answer-generation
+factuality.
 
 Keyword retrieval includes a small, explicit alias list for sample leave-policy
 paraphrases. Hybrid and semantic scoring are general-purpose embedding similarity,

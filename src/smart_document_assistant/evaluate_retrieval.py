@@ -27,6 +27,7 @@ class CaseResult:
     case_id: str
     expected_source: str | None
     retrieved_sources: tuple[str, ...]
+    first_relevant_rank: int | None
     passed: bool
     latency_ms: float
 
@@ -45,6 +46,14 @@ def evaluate_case(case: EvaluationCase, index: InMemoryDocumentIndex) -> CaseRes
 
     retrieved_sources = tuple(dict.fromkeys(match.source for match in matches))
     expected_source = case["expected_source"]
+    first_relevant_rank = next(
+        (
+            rank
+            for rank, match in enumerate(matches, start=1)
+            if expected_source is not None and match.source == expected_source
+        ),
+        None,
+    )
 
     if case["answerable"]:
         passed = expected_source is not None and expected_source in retrieved_sources
@@ -55,6 +64,7 @@ def evaluate_case(case: EvaluationCase, index: InMemoryDocumentIndex) -> CaseRes
         case_id=case["id"],
         expected_source=expected_source,
         retrieved_sources=retrieved_sources,
+        first_relevant_rank=first_relevant_rank,
         passed=passed,
         latency_ms=latency_ms,
     )
@@ -84,6 +94,7 @@ def main() -> int:
         print(
             f"{status} {result.case_id}: expected={result.expected_source}, "
             f"retrieved={list(result.retrieved_sources)}, "
+            f"relevant_rank={result.first_relevant_rank}, "
             f"latency={result.latency_ms:.2f} ms"
         )
 
@@ -104,6 +115,23 @@ def main() -> int:
     correct_abstentions = sum(result.passed for result in unanswerable_results)
     average_latency = sum(result.latency_ms for result in results) / len(results)
     passed_cases = sum(result.passed for result in results)
+    reciprocal_rank_sum = sum(
+        1 / result.first_relevant_rank
+        for case, result in zip(cases, results)
+        if case["answerable"] and result.first_relevant_rank is not None
+    )
+    mean_reciprocal_rank = reciprocal_rank_sum / len(answerable_cases)
+    top1_correct = sum(
+        (
+            result.first_relevant_rank == 1
+            if case["answerable"]
+            else not result.retrieved_sources
+        )
+        for case, result in zip(cases, results)
+    )
+    false_positives = sum(
+        bool(result.retrieved_sources) for result in unanswerable_results
+    )
 
     print(
         f"\nExpected-source recall@{TOP_K}: "
@@ -112,6 +140,15 @@ def main() -> int:
     print(
         f"Unsupported-question abstention: "
         f"{correct_abstentions}/{len(unanswerable_cases)}"
+    )
+    print(
+        f"Mean reciprocal rank@{TOP_K}: {mean_reciprocal_rank:.3f} "
+        f"(answerable cases)"
+    )
+    print(f"Top-1 correctness: {top1_correct}/{len(cases)}")
+    print(
+        f"Unsupported-question false positives: "
+        f"{false_positives}/{len(unanswerable_cases)}"
     )
     print(f"Average indexed-search latency: {average_latency:.2f} ms")
     print(f"Overall: {passed_cases}/{len(cases)} cases passed.")
