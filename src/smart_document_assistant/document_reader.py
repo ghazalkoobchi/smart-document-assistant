@@ -2,11 +2,17 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 import re
 import unicodedata
+from zipfile import BadZipFile, ZipFile
 
-SUPPORTED_EXTENSIONS = {".md", ".txt"}
+TEXT_EXTENSIONS = {".md", ".txt"}
+SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | {".pdf", ".docx"}
+MAX_DOCUMENT_BYTES = 1_000_000
+MAX_PDF_PAGES = 100
+MAX_DOCX_UNCOMPRESSED_BYTES = 10_000_000
 DEFAULT_CHUNK_SIZE = 80
 DEFAULT_CHUNK_OVERLAP = 12
 MINIMUM_RELEVANCE_SCORE = 2
@@ -98,11 +104,97 @@ def find_documents(directory: Path) -> list[Path]:
 
 
 def load_document(file_path: Path) -> str:
-    """Read a supported document as UTF-8 text."""
+    """Extract text from a supported local document without executing its content."""
     if file_path.suffix.casefold() not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported document type: {file_path.suffix}")
 
-    return file_path.read_text(encoding="utf-8")
+    content = file_path.read_bytes()
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise ValueError("Document exceeds the 1 MB size limit")
+    return extract_document_text(file_path.name, content)
+
+
+def extract_document_text(filename: str, content: bytes) -> str:
+    """Extract UTF-8 text, PDF text, or DOCX text from bounded document bytes."""
+    extension = Path(filename).suffix.casefold()
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported document type: {extension}")
+    if not content:
+        raise ValueError("Document content cannot be empty")
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise ValueError("Document exceeds the 1 MB size limit")
+
+    if extension in TEXT_EXTENSIONS:
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Text documents must use UTF-8 encoding") from exc
+
+    if extension == ".pdf":
+        return _extract_pdf_text(content)
+    return _extract_docx_text(content)
+
+
+def _extract_pdf_text(content: bytes) -> str:
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise RuntimeError(
+            "PDF support requires the pypdf dependency. Install it with "
+            "'pip install -e .'."
+        ) from exc
+
+    try:
+        reader = PdfReader(BytesIO(content), strict=False)
+        if reader.is_encrypted:
+            raise ValueError("Password-protected PDF files are not supported")
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ValueError("PDF files are limited to 100 pages")
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("The PDF could not be read") from exc
+
+    if not text.strip():
+        raise ValueError("The PDF contains no extractable text; scanned PDFs need OCR")
+    return text
+
+
+def _extract_docx_text(content: bytes) -> str:
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > MAX_DOCX_UNCOMPRESSED_BYTES:
+                raise ValueError("DOCX expands beyond the 10 MB extraction limit")
+    except (BadZipFile, OSError) as exc:
+        raise ValueError("The DOCX file is invalid or damaged") from exc
+
+    try:
+        from docx import Document
+    except ImportError as exc:
+        raise RuntimeError(
+            "DOCX support requires the python-docx dependency. Install it with "
+            "'pip install -e .'."
+        ) from exc
+
+    try:
+        document = Document(BytesIO(content))
+        blocks: list[str] = []
+        for item in document.iter_inner_content():
+            if hasattr(item, "rows"):
+                blocks.extend(
+                    " | ".join(cell.text.strip() for cell in row.cells)
+                    for row in item.rows
+                )
+            elif item.text.strip():
+                blocks.append(item.text.strip())
+    except Exception as exc:
+        raise ValueError("The DOCX file could not be read") from exc
+
+    text = "\n".join(block for block in blocks if block)
+    if not text.strip():
+        raise ValueError("The DOCX file contains no extractable text")
+    return text
 
 
 def split_into_chunks(
@@ -227,7 +319,7 @@ def main() -> None:
     document_paths = find_documents(documents_directory)
 
     if not document_paths:
-        print(f"No .md or .txt documents found in {documents_directory}.")
+        print(f"No supported documents found in {documents_directory}.")
         return
 
     question = input("Ask a question: ").strip()

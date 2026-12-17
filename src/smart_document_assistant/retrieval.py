@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -27,6 +28,7 @@ from .document_reader import (
 
 MINIMUM_SEMANTIC_SCORE = 0.55
 MINIMUM_HYBRID_SEMANTIC_SCORE = 0.56
+logger = logging.getLogger(__name__)
 _STAY_ACTION_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "checkin": tuple(
         re.compile(pattern)
@@ -151,6 +153,11 @@ class InMemoryDocumentIndex:
         try:
             content = load_document(document_path)
         except FileNotFoundError:
+            return
+        except ValueError as exc:
+            logger.warning(
+                "Skipping unreadable document %s: %s", document_path.name, exc
+            )
             return
 
         for chunk_index, text in enumerate(
@@ -349,6 +356,12 @@ class SQLiteDocumentIndex:
         try:
             content = load_document(document_path)
         except FileNotFoundError:
+            self.remove_document(document_id_for(document_path))
+            return
+        except ValueError as exc:
+            logger.warning(
+                "Skipping unreadable document %s: %s", document_path.name, exc
+            )
             self.remove_document(document_id_for(document_path))
             return
 

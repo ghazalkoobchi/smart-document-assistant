@@ -31,12 +31,13 @@ function textElement(tagName, className, text) {
 }
 
 async function requestJson(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
   const response = await fetch(path, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers,
   });
 
   const payload = await response.json();
@@ -63,7 +64,11 @@ function renderDocuments(documents) {
 
   if (documents.length === 0) {
     documentList.append(
-      textElement("li", "empty-list", "No documents yet. Add a .md or .txt file above."),
+      textElement(
+        "li",
+        "empty-list",
+        "No documents yet. Add an .md, .txt, .pdf, or .docx file above.",
+      ),
     );
     return;
   }
@@ -115,7 +120,7 @@ uploadForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const file = documentFileInput.files[0];
   if (!file) {
-    setMessage(documentStatus, "Choose a .md or .txt file first.", "error");
+    setMessage(documentStatus, "Choose a supported document first.", "error");
     return;
   }
   if (file.size > 1_000_000) {
@@ -126,9 +131,11 @@ uploadForm.addEventListener("submit", async (event) => {
   uploadButton.disabled = true;
   setMessage(documentStatus, `Adding ${file.name}…`);
   try {
-    await requestJson("/documents/ingest", {
+    const formData = new FormData();
+    formData.append("file", file);
+    await requestJson("/documents/upload", {
       method: "POST",
-      body: JSON.stringify({ filename: file.name, content: await file.text() }),
+      body: formData,
     });
     await refreshDocuments();
     uploadForm.reset();

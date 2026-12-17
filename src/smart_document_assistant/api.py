@@ -3,13 +3,19 @@
 import secrets
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from .config import load_settings
-from .document_reader import document_id_for, find_documents
+from .document_reader import (
+    MAX_DOCUMENT_BYTES,
+    SUPPORTED_EXTENSIONS,
+    document_id_for,
+    extract_document_text,
+    find_documents,
+)
 from .embeddings import LocalTextEmbedder
 from .llm import (
     AnswerGenerator,
@@ -80,8 +86,8 @@ def create_app(
     app = FastAPI(
         title="Smart Document Assistant API",
         description=(
-            "Ingest local Markdown or text documents, retrieve relevant passages, "
-            "and optionally generate answers grounded in those passages."
+            "Ingest local Markdown, text, PDF, and DOCX documents, retrieve relevant "
+            "passages, and optionally generate answers grounded in those passages."
         ),
         version="0.1.0",
         dependencies=dependencies,
@@ -156,6 +162,82 @@ def create_app(
 
         app.state.rag_service.index_document(document_path)
 
+        return IngestResponse(
+            document_id=document_id_for(document_path),
+            filename=document_path.name,
+            status="ingested",
+        )
+
+    @app.post(
+        "/documents/upload",
+        response_model=IngestResponse,
+        status_code=status.HTTP_201_CREATED,
+        tags=["documents"],
+    )
+    def upload_document(file: UploadFile = File(...)) -> IngestResponse:
+        filename = file.filename or ""
+        if (
+            not filename
+            or len(filename) > 255
+            or Path(filename).name != filename
+            or "/" in filename
+            or "\\" in filename
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Upload a file with a plain filename.",
+            )
+        if Path(filename).suffix.casefold() not in SUPPORTED_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Only .md, .txt, .pdf, and .docx files are supported.",
+            )
+
+        content = file.file.read(MAX_DOCUMENT_BYTES + 1)
+        if len(content) > MAX_DOCUMENT_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Documents must be no larger than 1 MB.",
+            )
+        try:
+            extracted_text = extract_document_text(filename, content)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Document parsing dependencies are missing. "
+                    "Reinstall the project dependencies."
+                ),
+            ) from exc
+        if not extracted_text.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Document content cannot be empty.",
+            )
+
+        directory = app.state.documents_directory
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            document_path = directory / filename
+            with document_path.open("xb") as saved_file:
+                saved_file.write(content)
+        except FileExistsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A document with this filename already exists.",
+            ) from exc
+        except OSError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The document could not be saved.",
+            ) from exc
+
+        app.state.rag_service.index_document(document_path)
         return IngestResponse(
             document_id=document_id_for(document_path),
             filename=document_path.name,

@@ -22,8 +22,8 @@
         <p class="eyebrow">DOCUMENT SEARCH &amp; Q&amp;A</p>
         <h1 id="page-title">Find answers in your documents.</h1>
         <p class="intro-copy">
-          Add Markdown or text files, search their passages, and optionally ask an
-          AI model to write an answer grounded in the results.
+          Add Markdown, text, PDF, or Word files, search their passages, and
+          optionally ask an AI model to write an answer grounded in the results.
         </p>
       </section>
 
@@ -43,10 +43,12 @@
               id="document-file"
               name="document-file"
               type="file"
-              accept=".md,.txt,text/markdown,text/plain"
+              accept=".md,.txt,.pdf,.docx,text/markdown,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               required
             >
-            <p class="field-hint">Markdown or plain text, up to 1 MB.</p>
+            <p class="field-hint">
+              Markdown, text, PDF, or DOCX, up to 1 MB. Scanned PDFs are not supported.
+            </p>
             <button id="upload-button" class="button button-primary" type="submit">
               Add document
             </button>

@@ -1,10 +1,11 @@
 # Smart Document Assistant
 
-A small Python application that searches local Markdown and plain-text documents and exposes the results through a REST API.
+A small Python application that extracts and searches local Markdown, plain-text, PDF, and Word documents and exposes the results through a REST API.
 
 ## Current capabilities
 
-- Reads UTF-8 `.md` and `.txt` files from `data/documents/` in English, Spanish, and Persian.
+- Reads UTF-8 `.md` and `.txt` files, text-based `.pdf` files, and `.docx` files from `data/documents/` in English, Spanish, and Persian.
+- Enforces a 1 MB upload limit and extracts PDF text layers and DOCX paragraphs/tables locally.
 - Splits text into overlapping word-based chunks and retains stable document and chunk identifiers.
 - Stores prepared document chunks in a local SQLite index and synchronizes it with source files at startup.
 - Uses transparent lexical word-overlap scoring by default; optional modes add local semantic scoring.
@@ -14,11 +15,11 @@ A small Python application that searches local Markdown and plain-text documents
 - Can optionally generate document-grounded answers through the OpenAI Responses API.
 - Includes an offline retrieval evaluation set and automated tests.
 
-Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The SQLite database stores derived chunks and identifiers; original documents remain local `.md` and `.txt` files. Neither is committed to Git. SQLite uses Python's standard library and adds no third-party dependency.
+Keyword search remains available without an API key. Model answers are a separate, optional endpoint and include source references created by the application. The SQLite database stores derived chunks and identifiers; original documents remain local. Neither is committed to Git. PDF and DOCX text extraction happens locally. Scanned PDFs need OCR and are not supported.
 
 ## Architecture
 
-The Python application lives in `src/smart_document_assistant/`. `api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently. Tests live in `tests/`, sample documents and evaluation data in `data/`, and browser assets beside the application package in `src/smart_document_assistant/static/`.
+The Python application lives in `src/smart_document_assistant/`. `api.py` handles HTTP requests. `document_reader.py` extracts text from supported local formats before chunking. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently. Tests live in `tests/`, sample documents and evaluation data in `data/`, and browser assets beside the application package in `src/smart_document_assistant/static/`.
 
 Keyword mode is the default. Text search normalizes Unicode, Persian Arabic-letter variants, Persian/Arabic digits, and Persian half-spaces before token matching. In hybrid or semantic mode, FastEmbed runs the selected ONNX embedding model locally and stores vectors in SQLite by chunk and model, then loads them into memory at startup; only missing vectors are generated again. API uploads and deletions update the active index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git. The first semantic-mode startup downloads the model unless it is already cached. The browser interface remains in English, while question fields and retrieved or generated text use automatic text direction for right-to-left content.
 
@@ -57,7 +58,7 @@ The existing lexical mode is unchanged unless you opt in. Semantic retrieval use
 .\.venv\Scripts\python.exe -m pip install -e ".[semantic]"
 ```
 
-Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first semantic-mode startup needs network access. The repository includes small English, Spanish, and Persian sample documents and an offline evaluation set for all three languages. Semantic-only retrieval uses an initial cosine cutoff of `0.40`. Hybrid retrieval admits semantic-only candidates at `0.50` and combines capped lexical overlap and cosine similarity equally. These are starting heuristics, not calibrated confidence values; review evaluation results before making quality claims.
+Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first semantic-mode startup needs network access. The repository includes small English, Spanish, and Persian sample documents and an offline evaluation set for all three languages. Semantic-only retrieval currently uses a cosine cutoff of `0.55`; hybrid retrieval admits semantic-only candidates at `0.56` and combines capped lexical overlap and cosine similarity equally. Hotel check-in/check-out contradictions are filtered across the three sample languages. These are development heuristics, not calibrated confidence values; review evaluation results before making quality claims.
 
 ## Run the API
 
@@ -70,7 +71,7 @@ The browser interface is at `http://127.0.0.1:8000/`.
 
 ## Use the browser interface
 
-Open `http://127.0.0.1:8000/` after starting the API. Choose a `.md` or `.txt` document to add it, then use **Find passages** to search locally. **Generate grounded answer** is a separate action that sends retrieved text to OpenAI and may incur API usage charges. The interface displays matching passages, generated answers, source names, chunk IDs, and understandable errors. Document text is rendered as text rather than HTML.
+Open `http://127.0.0.1:8000/` after starting the API. Choose a `.md`, `.txt`, `.pdf`, or `.docx` document (up to 1 MB) to add it, then use **Find passages** to search locally. PDF text is extracted from text layers; scanned pages do not work because OCR is not included. **Generate grounded answer** is a separate action that sends retrieved text to OpenAI and may incur API usage charges. The interface displays matching passages, generated answers, source names, chunk IDs, and understandable errors. Document text is rendered as text rather than HTML.
 
 ## API examples
 
@@ -93,6 +94,12 @@ Content-Type: application/json
   "content": "Guests must check out by 11:00 AM."
 }
 ```
+
+This JSON endpoint remains for UTF-8 Markdown and text content. For browser uploads
+and binary formats, use `POST /documents/upload` with `multipart/form-data` and a
+`file` field. The upload endpoint accepts `.md`, `.txt`, `.pdf`, and `.docx` files
+up to 1 MB and extracts the text locally. Password-protected PDFs and PDFs without
+an extractable text layer are rejected.
 
 Uploaded files are saved in `data/documents/`; their prepared chunks are stored in `data/document-index.sqlite3`. Both are local and ignored by Git. Existing filenames are not overwritten.
 
@@ -171,6 +178,7 @@ This deterministic check exercises selected prompt-injection, redaction, unsuppo
 ## Limitations and next steps
 
 - Semantic and hybrid modes use a general-purpose multilingual model. The evaluation corpus is small and cannot establish equal quality across languages or domains; similarity scores are not probabilities.
+- PDF parsing extracts text layers only. OCR, legacy `.doc` files, and layout-faithful table reconstruction are not supported.
 - Direct changes to source files are detected and synchronized at application startup. Documents added or deleted through the API update the index immediately.
 - HTTP Basic authentication is optional and disabled when its environment variables are blank. Configure credentials and keep the service bound to localhost before using the browser or API with real documents.
 - Answer validation requires each meaningful answer word to occur in at least one retrieved passage after normalization. This permits some short rewordings, but can reject answers that use synonyms; it is a heuristic, not a proof of factual correctness. Pattern-based secret detection is not comprehensive.
