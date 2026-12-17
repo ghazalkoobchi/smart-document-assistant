@@ -22,6 +22,7 @@ class LocalTextEmbedder:
 
         cache_dir = os.getenv("FASTEMBED_CACHE_PATH")
         options = {"cache_dir": Path(cache_dir)} if cache_dir else {}
+        self.model_name = model_name
         self._model = TextEmbedding(model_name=model_name, **options)
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:

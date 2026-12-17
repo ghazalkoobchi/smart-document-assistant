@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
+import struct
 from typing import Protocol
 
 from .document_reader import (
@@ -28,6 +29,8 @@ MINIMUM_SEMANTIC_SCORE = 0.50
 class TextEmbedder(Protocol):
     """Minimal interface for an optional local embedding model."""
 
+    model_name: str
+
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
@@ -40,6 +43,17 @@ def _cosine_similarity(left: list[float], right: list[float]) -> float:
     if not left_norm or not right_norm:
         return 0.0
     return dot / (left_norm * right_norm)
+
+
+def _serialize_vector(vector: list[float]) -> bytes:
+    return struct.pack(f"<{len(vector)}f", *vector)
+
+
+def _deserialize_vector(value: bytes) -> list[float]:
+    if len(value) % 4:
+        raise ValueError("Stored embedding has an invalid byte length")
+    dimensions = len(value) // 4
+    return list(struct.unpack(f"<{dimensions}f", value))
 
 
 @dataclass(frozen=True)
@@ -250,6 +264,20 @@ class SQLiteDocumentIndex:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS chunk_embeddings (
+                    document_id TEXT NOT NULL,
+                    chunk_index INTEGER NOT NULL,
+                    model_name TEXT NOT NULL,
+                    vector BLOB NOT NULL,
+                    PRIMARY KEY (document_id, chunk_index, model_name),
+                    FOREIGN KEY (document_id, chunk_index)
+                        REFERENCES chunks(document_id, chunk_index)
+                        ON DELETE CASCADE
+                )
+                """
+            )
 
     def rebuild(self) -> None:
         """Sync the persistent chunks with the current local source files."""
@@ -284,56 +312,106 @@ class SQLiteDocumentIndex:
                 "SELECT content_hash FROM documents WHERE document_id = ?",
                 (document_id,),
             ).fetchone()
-            if existing is not None and existing["content_hash"] == content_hash:
-                if self._embedder is not None:
-                    self._embed_document_chunks(document_id)
-                return
+            unchanged = (
+                existing is not None
+                and existing["content_hash"] == content_hash
+            )
+            if not unchanged:
+                if existing is not None:
+                    old_chunks = connection.execute(
+                        "SELECT chunk_id FROM chunks WHERE document_id = ?",
+                        (document_id,),
+                    ).fetchall()
+                    for row in old_chunks:
+                        self._vectors.pop(row["chunk_id"], None)
 
-            connection.execute(
-                """
-                INSERT INTO documents (document_id, source, content_hash)
-                VALUES (?, ?, ?)
-                ON CONFLICT(document_id) DO UPDATE SET
-                    source = excluded.source,
-                    content_hash = excluded.content_hash
-                """,
-                (document_id, document_path.name, content_hash),
-            )
-            connection.execute(
-                "DELETE FROM chunks WHERE document_id = ?", (document_id,)
-            )
-            chunks = split_into_chunks(content, self._chunk_size, self._overlap)
-            connection.executemany(
-                """
-                INSERT INTO chunks (document_id, chunk_id, chunk_index, text)
-                VALUES (?, ?, ?, ?)
-                """,
-                [
-                    (
-                        document_id,
-                        chunk_id_for(document_id, chunk_index, text),
-                        chunk_index,
-                        text,
-                    )
-                    for chunk_index, text in enumerate(chunks, start=1)
-                ],
-            )
+                connection.execute(
+                    """
+                    INSERT INTO documents (document_id, source, content_hash)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(document_id) DO UPDATE SET
+                        source = excluded.source,
+                        content_hash = excluded.content_hash
+                    """,
+                    (document_id, document_path.name, content_hash),
+                )
+                connection.execute(
+                    "DELETE FROM chunks WHERE document_id = ?", (document_id,)
+                )
+                chunks = split_into_chunks(content, self._chunk_size, self._overlap)
+                connection.executemany(
+                    """
+                    INSERT INTO chunks (document_id, chunk_id, chunk_index, text)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    [
+                        (
+                            document_id,
+                            chunk_id_for(document_id, chunk_index, text),
+                            chunk_index,
+                            text,
+                        )
+                        for chunk_index, text in enumerate(chunks, start=1)
+                    ],
+                )
         if self._embedder is not None:
             self._embed_document_chunks(document_id)
 
     def _embed_document_chunks(self, document_id: str) -> None:
+        if self._embedder is None:
+            return
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT chunk_id, text FROM chunks WHERE document_id = ? ORDER BY chunk_index",
-                (document_id,),
+                """
+                SELECT chunks.chunk_index, chunks.chunk_id, chunks.text,
+                       chunk_embeddings.vector
+                FROM chunks
+                LEFT JOIN chunk_embeddings
+                    ON chunk_embeddings.document_id = chunks.document_id
+                    AND chunk_embeddings.chunk_index = chunks.chunk_index
+                    AND chunk_embeddings.model_name = ?
+                WHERE chunks.document_id = ?
+                ORDER BY chunks.chunk_index
+                """,
+                (self._embedder.model_name, document_id),
             ).fetchall()
-        missing = [row for row in rows if row["chunk_id"] not in self._vectors]
-        if not missing or self._embedder is None:
-            return
-        vectors = self._embedder.embed([row["text"] for row in missing])
-        self._vectors.update(
-            {row["chunk_id"]: vector for row, vector in zip(missing, vectors)}
-        )
+            missing = [row for row in rows if row["vector"] is None]
+            if missing:
+                vectors = self._embedder.embed([row["text"] for row in missing])
+                if len(vectors) != len(missing):
+                    raise RuntimeError(
+                        "Embedding model returned an unexpected vector count"
+                    )
+                connection.executemany(
+                    """
+                    INSERT INTO chunk_embeddings
+                        (document_id, chunk_index, model_name, vector)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    [
+                        (
+                            document_id,
+                            row["chunk_index"],
+                            self._embedder.model_name,
+                            sqlite3.Binary(_serialize_vector(vector)),
+                        )
+                        for row, vector in zip(missing, vectors)
+                    ],
+                )
+                vectors_by_index = {
+                    row["chunk_index"]: vector
+                    for row, vector in zip(missing, vectors)
+                }
+            else:
+                vectors_by_index = {}
+
+        for row in rows:
+            vector = (
+                _deserialize_vector(row["vector"])
+                if row["vector"] is not None
+                else vectors_by_index[row["chunk_index"]]
+            )
+            self._vectors[row["chunk_id"]] = vector
 
     def remove_document(self, document_id: str) -> None:
         """Delete a document record and its chunks from the local database."""

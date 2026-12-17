@@ -20,7 +20,7 @@ Keyword search remains available without an API key. Model answers are a separat
 
 The Python application lives in `src/smart_document_assistant/`. `api.py` handles HTTP requests. `RAGService` coordinates the application flow: it asks `SQLiteDocumentIndex` for relevant chunks and, for answer requests, passes those chunks to an optional `AnswerGenerator`. `OpenAIResponsesGenerator` contains the provider-specific HTTP request. Retrieval and generation can be tested independently. Tests live in `tests/`, sample documents and evaluation data in `data/`, and browser assets beside the application package in `src/smart_document_assistant/static/`.
 
-Keyword mode is the default. In hybrid or semantic mode, FastEmbed runs the selected ONNX embedding model locally and keeps chunk vectors in memory for the current process; vectors are rebuilt from the local SQLite chunks at startup. API uploads and deletions update the active index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git. The first semantic-mode startup downloads the model unless it is already cached.
+Keyword mode is the default. In hybrid or semantic mode, FastEmbed runs the selected ONNX embedding model locally and stores vectors in SQLite by chunk and model, then loads them into memory at startup; only missing vectors are generated again. API uploads and deletions update the active index immediately; direct file changes are synchronized when the app restarts. The database is stored at `data/document-index.sqlite3` and is ignored by Git. The first semantic-mode startup downloads the model unless it is already cached.
 
 ## Requirements
 
