@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import load_settings
 from .document_reader import document_id_for, find_documents
+from .embeddings import LocalTextEmbedder
 from .llm import (
     AnswerGenerator,
     LLMAuthenticationError,
@@ -99,9 +100,16 @@ def create_app(
         name="static",
     )
 
+    embedder = (
+        LocalTextEmbedder(settings.embedding_model)
+        if settings.retrieval_mode != "keyword"
+        else None
+    )
     document_index = SQLiteDocumentIndex(
         app.state.documents_directory,
         app.state.index_database_path,
+        embedder=embedder,
+        retrieval_mode=settings.retrieval_mode,
     )
 
     if answer_generator is None:
@@ -220,6 +228,7 @@ def create_app(
                 chunk_id=result.chunk_id,
                 chunk_index=result.chunk_index,
                 score=result.score,
+                semantic_score=result.semantic_score,
                 text=result.text,
             )
             for result in results

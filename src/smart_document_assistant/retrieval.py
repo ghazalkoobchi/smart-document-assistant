@@ -1,4 +1,4 @@
-"""In-memory and SQLite-backed lexical indexes for local document chunks."""
+"""In-memory and SQLite-backed lexical or local semantic indexes."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
+from typing import Protocol
 
 from .document_reader import (
     DEFAULT_CHUNK_OVERLAP,
@@ -20,6 +21,25 @@ from .document_reader import (
     score_chunk,
     split_into_chunks,
 )
+
+MINIMUM_SEMANTIC_SCORE = 0.50
+
+
+class TextEmbedder(Protocol):
+    """Minimal interface for an optional local embedding model."""
+
+    def embed(self, texts: list[str]) -> list[list[float]]: ...
+
+
+def _cosine_similarity(left: list[float], right: list[float]) -> float:
+    if len(left) != len(right) or not left:
+        return 0.0
+    dot = sum(a * b for a, b in zip(left, right))
+    left_norm = sum(value * value for value in left) ** 0.5
+    right_norm = sum(value * value for value in right) ** 0.5
+    if not left_norm or not right_norm:
+        return 0.0
+    return dot / (left_norm * right_norm)
 
 
 @dataclass(frozen=True)
@@ -41,16 +61,26 @@ class InMemoryDocumentIndex:
         documents_directory: Path,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         overlap: int = DEFAULT_CHUNK_OVERLAP,
+        embedder: TextEmbedder | None = None,
+        retrieval_mode: str = "keyword",
     ) -> None:
+        if retrieval_mode not in {"keyword", "hybrid", "semantic"}:
+            raise ValueError("retrieval_mode must be keyword, hybrid, or semantic")
+        if retrieval_mode != "keyword" and embedder is None:
+            raise ValueError("An embedder is required for semantic retrieval")
         self._documents_directory = documents_directory
         self._chunk_size = chunk_size
         self._overlap = overlap
+        self._embedder = embedder
+        self._retrieval_mode = retrieval_mode
+        self._vectors: dict[str, list[float]] = {}
         self._passages: list[IndexedPassage] = []
         self.rebuild()
 
     def rebuild(self) -> None:
         """Discard the current index and rebuild it from supported files."""
         self._passages.clear()
+        self._vectors.clear()
         for document_path in find_documents(self._documents_directory):
             self.index_document(document_path)
 
@@ -78,6 +108,11 @@ class InMemoryDocumentIndex:
                 )
             )
 
+        if self._embedder is not None:
+            passages = [p for p in self._passages if p.document_id == document_id]
+            vectors = self._embedder.embed([passage.text for passage in passages])
+            self._vectors.update({p.chunk_id: v for p, v in zip(passages, vectors)})
+
     def remove_document(self, document_id: str) -> None:
         """Remove all indexed chunks belonging to a document ID."""
         self._passages = [
@@ -85,6 +120,12 @@ class InMemoryDocumentIndex:
             for passage in self._passages
             if passage.document_id != document_id
         ]
+        remaining_chunk_ids = {passage.chunk_id for passage in self._passages}
+        self._vectors = {
+            chunk_id: vector
+            for chunk_id, vector in self._vectors.items()
+            if chunk_id in remaining_chunk_ids
+        }
 
     def search(self, question: str, top_k: int = 3) -> list[SearchResult]:
         """Return the best indexed passages for a question."""
@@ -92,13 +133,30 @@ class InMemoryDocumentIndex:
             raise ValueError("top_k must be greater than zero")
 
         question_tokens = expand_query_tokens(question)
-        if not question_tokens:
+        if not question_tokens and self._embedder is None:
             return []
+
+        query_vector = (
+            self._embedder.embed([question])[0] if self._embedder is not None else None
+        )
 
         results: list[SearchResult] = []
         for passage in self._passages:
             score = score_chunk(question_tokens, passage.text)
-            if score < MINIMUM_RELEVANCE_SCORE:
+            semantic_score = (
+                _cosine_similarity(query_vector, self._vectors[passage.chunk_id])
+                if query_vector is not None and passage.chunk_id in self._vectors
+                else 0.0
+            )
+            if self._retrieval_mode == "keyword" and score < MINIMUM_RELEVANCE_SCORE:
+                continue
+            if self._retrieval_mode == "semantic" and semantic_score < MINIMUM_SEMANTIC_SCORE:
+                continue
+            if (
+                self._retrieval_mode == "hybrid"
+                and score < MINIMUM_RELEVANCE_SCORE
+                and semantic_score < MINIMUM_SEMANTIC_SCORE
+            ):
                 continue
 
             results.append(
@@ -109,17 +167,26 @@ class InMemoryDocumentIndex:
                     chunk_id=passage.chunk_id,
                     chunk_index=passage.chunk_index,
                     text=passage.text,
+                    semantic_score=semantic_score if query_vector is not None else None,
                 )
             )
 
         results.sort(
             key=lambda result: (
-                -result.score,
+                -self._rank_score(result),
                 result.source.casefold(),
                 result.chunk_index,
             )
         )
         return results[:top_k]
+
+    def _rank_score(self, result: SearchResult) -> float:
+        if self._retrieval_mode == "keyword":
+            return float(result.score)
+        semantic = result.semantic_score or 0.0
+        if self._retrieval_mode == "semantic":
+            return semantic
+        return 0.5 * min(result.score / 4, 1.0) + 0.5 * semantic
 
 
 class SQLiteDocumentIndex:
@@ -131,11 +198,20 @@ class SQLiteDocumentIndex:
         database_path: Path,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         overlap: int = DEFAULT_CHUNK_OVERLAP,
+        embedder: TextEmbedder | None = None,
+        retrieval_mode: str = "keyword",
     ) -> None:
+        if retrieval_mode not in {"keyword", "hybrid", "semantic"}:
+            raise ValueError("retrieval_mode must be keyword, hybrid, or semantic")
+        if retrieval_mode != "keyword" and embedder is None:
+            raise ValueError("An embedder is required for semantic retrieval")
         self._documents_directory = documents_directory
         self._database_path = database_path
         self._chunk_size = chunk_size
         self._overlap = overlap
+        self._embedder = embedder
+        self._retrieval_mode = retrieval_mode
+        self._vectors: dict[str, list[float]] = {}
         self._database_path.parent.mkdir(parents=True, exist_ok=True)
         self._create_schema()
         self.rebuild()
@@ -209,6 +285,8 @@ class SQLiteDocumentIndex:
                 (document_id,),
             ).fetchone()
             if existing is not None and existing["content_hash"] == content_hash:
+                if self._embedder is not None:
+                    self._embed_document_chunks(document_id)
                 return
 
             connection.execute(
@@ -240,10 +318,31 @@ class SQLiteDocumentIndex:
                     for chunk_index, text in enumerate(chunks, start=1)
                 ],
             )
+        if self._embedder is not None:
+            self._embed_document_chunks(document_id)
+
+    def _embed_document_chunks(self, document_id: str) -> None:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT chunk_id, text FROM chunks WHERE document_id = ? ORDER BY chunk_index",
+                (document_id,),
+            ).fetchall()
+        missing = [row for row in rows if row["chunk_id"] not in self._vectors]
+        if not missing or self._embedder is None:
+            return
+        vectors = self._embedder.embed([row["text"] for row in missing])
+        self._vectors.update(
+            {row["chunk_id"]: vector for row, vector in zip(missing, vectors)}
+        )
 
     def remove_document(self, document_id: str) -> None:
         """Delete a document record and its chunks from the local database."""
         with self._connect() as connection:
+            chunk_ids = connection.execute(
+                "SELECT chunk_id FROM chunks WHERE document_id = ?", (document_id,)
+            ).fetchall()
+            for row in chunk_ids:
+                self._vectors.pop(row["chunk_id"], None)
             connection.execute(
                 "DELETE FROM documents WHERE document_id = ?", (document_id,)
             )
@@ -254,8 +353,12 @@ class SQLiteDocumentIndex:
             raise ValueError("top_k must be greater than zero")
 
         question_tokens = expand_query_tokens(question)
-        if not question_tokens:
+        if not question_tokens and self._embedder is None:
             return []
+
+        query_vector = (
+            self._embedder.embed([question])[0] if self._embedder is not None else None
+        )
 
         with self._connect() as connection:
             rows = connection.execute(
@@ -270,7 +373,20 @@ class SQLiteDocumentIndex:
         results: list[SearchResult] = []
         for row in rows:
             score = score_chunk(question_tokens, row["text"])
-            if score < MINIMUM_RELEVANCE_SCORE:
+            semantic_score = (
+                _cosine_similarity(query_vector, self._vectors[row["chunk_id"]])
+                if query_vector is not None and row["chunk_id"] in self._vectors
+                else 0.0
+            )
+            if self._retrieval_mode == "keyword" and score < MINIMUM_RELEVANCE_SCORE:
+                continue
+            if self._retrieval_mode == "semantic" and semantic_score < MINIMUM_SEMANTIC_SCORE:
+                continue
+            if (
+                self._retrieval_mode == "hybrid"
+                and score < MINIMUM_RELEVANCE_SCORE
+                and semantic_score < MINIMUM_SEMANTIC_SCORE
+            ):
                 continue
             results.append(
                 SearchResult(
@@ -280,14 +396,23 @@ class SQLiteDocumentIndex:
                     chunk_id=row["chunk_id"],
                     chunk_index=row["chunk_index"],
                     text=row["text"],
+                    semantic_score=semantic_score if query_vector is not None else None,
                 )
             )
 
         results.sort(
             key=lambda result: (
-                -result.score,
+                -self._rank_score(result),
                 result.source.casefold(),
                 result.chunk_index,
             )
         )
         return results[:top_k]
+
+    def _rank_score(self, result: SearchResult) -> float:
+        if self._retrieval_mode == "keyword":
+            return float(result.score)
+        semantic = result.semantic_score or 0.0
+        if self._retrieval_mode == "semantic":
+            return semantic
+        return 0.5 * min(result.score / 4, 1.0) + 0.5 * semantic

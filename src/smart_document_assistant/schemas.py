@@ -96,6 +96,7 @@ class PassageMatch(BaseModel):
     chunk_id: str
     chunk_index: int
     score: int
+    semantic_score: float | None = None
     text: str
 
 

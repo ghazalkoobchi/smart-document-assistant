@@ -41,6 +41,7 @@ class SearchResult:
     chunk_id: str
     chunk_index: int
     text: str
+    semantic_score: float | None = None
 
 
 def document_id_for(path: Path) -> str:

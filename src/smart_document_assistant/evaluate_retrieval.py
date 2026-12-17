@@ -6,6 +6,8 @@ from pathlib import Path
 from time import perf_counter
 from typing import TypedDict
 
+from .config import load_settings
+from .embeddings import LocalTextEmbedder
 from .retrieval import InMemoryDocumentIndex
 
 
@@ -63,7 +65,18 @@ def main() -> int:
     with EVALUATION_CASES_FILE.open(encoding="utf-8") as file:
         cases: list[EvaluationCase] = json.load(file)
 
-    index = InMemoryDocumentIndex(DOCUMENTS_DIRECTORY)
+    settings = load_settings()
+    embedder = (
+        LocalTextEmbedder(settings.embedding_model)
+        if settings.retrieval_mode != "keyword"
+        else None
+    )
+    index = InMemoryDocumentIndex(
+        DOCUMENTS_DIRECTORY,
+        embedder=embedder,
+        retrieval_mode=settings.retrieval_mode,
+    )
+    print(f"Retrieval mode: {settings.retrieval_mode}")
     results = [evaluate_case(case, index) for case in cases]
 
     for result in results:
