@@ -67,7 +67,7 @@ function renderDocuments(documents) {
       textElement(
         "li",
         "empty-list",
-        "No documents yet. Add an .md, .txt, .pdf, .docx, or .xlsx file above.",
+        "No documents yet. Add an .md, .txt, .csv, .tsv, .pdf, .docx, .xls, or .xlsx file above.",
       ),
     );
     return;

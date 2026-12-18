@@ -86,7 +86,7 @@ def create_app(
     app = FastAPI(
         title="Smart Document Assistant API",
         description=(
-            "Ingest local Markdown, text, PDF, DOCX, and XLSX documents; retrieve "
+            "Ingest local Markdown, text, CSV, TSV, PDF, DOCX, XLS, and XLSX documents; retrieve "
             "relevant passages; and optionally generate grounded answers."
         ),
         version="0.1.0",
@@ -190,7 +190,7 @@ def create_app(
         if Path(filename).suffix.casefold() not in SUPPORTED_EXTENSIONS:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Only .md, .txt, .pdf, .docx, and .xlsx files are supported.",
+                detail="Supported files: .md, .txt, .csv, .tsv, .pdf, .docx, .xls, and .xlsx.",
             )
 
         content = file.file.read(MAX_DOCUMENT_BYTES + 1)

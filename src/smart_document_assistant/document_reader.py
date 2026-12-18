@@ -1,15 +1,19 @@
 """Local document discovery, chunking, and lexical retrieval."""
 
 from dataclasses import dataclass
+import csv
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import re
 import unicodedata
 from zipfile import BadZipFile, ZipFile
 
 TEXT_EXTENSIONS = {".md", ".txt"}
-SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | {".pdf", ".docx", ".xlsx"}
+TABULAR_TEXT_EXTENSIONS = {".csv", ".tsv"}
+SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | TABULAR_TEXT_EXTENSIONS | {
+    ".pdf", ".docx", ".xls", ".xlsx"
+}
 MAX_DOCUMENT_BYTES = 1_000_000
 MAX_PDF_PAGES = 100
 MAX_DOCX_UNCOMPRESSED_BYTES = 10_000_000
@@ -17,6 +21,11 @@ MAX_XLSX_UNCOMPRESSED_BYTES = 10_000_000
 MAX_XLSX_SHEETS = 50
 MAX_XLSX_CELLS = 100_000
 MAX_XLSX_ITERATED_CELLS = 1_000_000
+MAX_XLS_SHEETS = 50
+MAX_XLS_CELLS = 100_000
+MAX_XLS_ITERATED_CELLS = 1_000_000
+MAX_DELIMITED_ROWS = 100_000
+MAX_DELIMITED_CELLS = 1_000_000
 DEFAULT_CHUNK_SIZE = 80
 DEFAULT_CHUNK_OVERLAP = 12
 MINIMUM_RELEVANCE_SCORE = 2
@@ -134,10 +143,15 @@ def extract_document_text(filename: str, content: bytes) -> str:
         except UnicodeDecodeError as exc:
             raise ValueError("Text documents must use UTF-8 encoding") from exc
 
+    if extension in TABULAR_TEXT_EXTENSIONS:
+        return _extract_delimited_text(extension, content)
+
     if extension == ".pdf":
         return _extract_pdf_text(content)
     if extension == ".docx":
         return _extract_docx_text(content)
+    if extension == ".xls":
+        return _extract_xls_text(content)
     return _extract_xlsx_text(content)
 
 
@@ -164,6 +178,41 @@ def _extract_pdf_text(content: bytes) -> str:
 
     if not text.strip():
         raise ValueError("The PDF contains no extractable text; scanned PDFs need OCR")
+    return text
+
+
+def _extract_delimited_text(extension: str, content: bytes) -> str:
+    """Render UTF-8 CSV/TSV rows as searchable, labeled text."""
+    try:
+        decoded = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("CSV and TSV documents must use UTF-8 encoding") from exc
+
+    delimiter = "\t" if extension == ".tsv" else ","
+    try:
+        rows = csv.reader(StringIO(decoded, newline=""), delimiter=delimiter, strict=True)
+        output: list[str] = []
+        row_count = 0
+        cell_count = 0
+        for row_count, row in enumerate(rows, start=1):
+            if row_count > MAX_DELIMITED_ROWS:
+                raise ValueError("CSV and TSV files are limited to 100,000 rows")
+            cell_count += len(row)
+            if cell_count > MAX_DELIMITED_CELLS:
+                raise ValueError("CSV and TSV files exceed the cell limit")
+            rendered_cells = [
+                f"Column {_excel_column_name(index)}: {value.strip()}"
+                for index, value in enumerate(row, start=1)
+                if value.strip()
+            ]
+            if rendered_cells:
+                output.append(f"Row {row_count}: " + "; ".join(rendered_cells))
+    except csv.Error as exc:
+        raise ValueError("The CSV or TSV file is malformed") from exc
+
+    text = "\n".join(output)
+    if not text:
+        raise ValueError("The CSV or TSV file contains no readable cell values")
     return text
 
 
@@ -349,6 +398,121 @@ def _extract_xlsx_text(content: bytes) -> str:
     if not text.strip() or non_empty_cell_count == 0:
         raise ValueError("The XLSX workbook contains no readable cell values")
     return text
+
+
+def _extract_xls_text(content: bytes) -> str:
+    """Extract visible cell values from a legacy Excel workbook."""
+    try:
+        import xlrd
+    except ImportError as exc:
+        raise RuntimeError(
+            "XLS support requires the xlrd dependency; install it with: pip install -e ."
+        ) from exc
+
+    workbook = None
+    try:
+        workbook = xlrd.open_workbook(file_contents=content, on_demand=True)
+        visible_sheets = []
+        for index in range(workbook.nsheets):
+            sheet = workbook.sheet_by_index(index)
+            if sheet.visibility == 0:
+                visible_sheets.append(sheet)
+        if not visible_sheets:
+            raise ValueError("The XLS workbook has no visible worksheets")
+        if len(visible_sheets) > MAX_XLS_SHEETS:
+            raise ValueError("XLS workbooks are limited to 50 visible worksheets")
+
+        output: list[str] = []
+        populated_cells = 0
+        iterated_cells = 0
+        for sheet in visible_sheets:
+            if sheet.nrows * sheet.ncols > MAX_XLS_ITERATED_CELLS:
+                raise ValueError(
+                    f"Worksheet '{sheet.name}' exceeds the cell scan limit"
+                )
+
+            headers: dict[int, str] = {}
+            header_row_index: int | None = None
+            sheet_lines: list[str] = []
+            for row_index in range(sheet.nrows):
+                iterated_cells += sheet.ncols
+                if iterated_cells > MAX_XLS_ITERATED_CELLS:
+                    raise ValueError("XLS workbooks exceed the cell scan limit")
+
+                row_values = [sheet.cell_value(row_index, col) for col in range(sheet.ncols)]
+                if header_row_index is None and row_index < 10:
+                    text_headers = {
+                        column: value.strip()
+                        for column, value in enumerate(row_values, start=1)
+                        if isinstance(value, str) and value.strip()
+                    }
+                    if len(text_headers) >= 2:
+                        headers = text_headers
+                        header_row_index = row_index
+                        sheet_lines.append(
+                            f"Sheet '{sheet.name}' column headers: "
+                            + "; ".join(
+                                f"{_excel_column_name(column)}={label}"
+                                for column, label in headers.items()
+                            )
+                        )
+                        continue
+
+                rendered_row: list[str] = []
+                for column_index, value in enumerate(row_values, start=1):
+                    cell_type = sheet.cell_type(row_index, column_index - 1)
+                    if cell_type in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+                        continue
+                    populated_cells += 1
+                    if populated_cells > MAX_XLS_CELLS:
+                        raise ValueError(
+                            "XLS workbooks are limited to 100,000 populated cells"
+                        )
+
+                    if cell_type == xlrd.XL_CELL_DATE:
+                        value = xlrd.xldate_as_datetime(value, workbook.datemode).isoformat()
+                    elif cell_type == xlrd.XL_CELL_BOOLEAN:
+                        value = "true" if value else "false"
+                    elif cell_type == xlrd.XL_CELL_ERROR:
+                        value = xlrd.biffh.error_text_from_code.get(
+                            value, "Excel error"
+                        )
+
+                    column_name = _excel_column_name(column_index)
+                    label = headers.get(column_index, f"Column {column_name}")
+                    rendered_row.append(
+                        f"{label} ({column_name}{row_index + 1}): {value}"
+                    )
+
+                if rendered_row:
+                    sheet_lines.append(
+                        f"Sheet '{sheet.name}' row {row_index + 1}: "
+                        + "; ".join(rendered_row)
+                    )
+            output.extend(sheet_lines)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(
+            "The XLS workbook is invalid, damaged, or password protected"
+        ) from exc
+    finally:
+        if workbook is not None:
+            workbook.release_resources()
+
+    text = "\n".join(output)
+    if not text.strip() or populated_cells == 0:
+        raise ValueError("The XLS workbook contains no readable cell values")
+    return text
+
+
+def _excel_column_name(column_number: int) -> str:
+    """Convert a one-based Excel column number to its letter label."""
+    name = ""
+    while column_number:
+        column_number, remainder = divmod(column_number - 1, 26)
+        name = chr(65 + remainder) + name
+    return name
 
 
 def split_into_chunks(
