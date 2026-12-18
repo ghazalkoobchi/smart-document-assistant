@@ -66,6 +66,8 @@ Run the deterministic security scenarios without an API key or network request:
 The scenarios check that selected credentials are redacted before provider input,
 the provider request has no tools and does not store the response, supported answers
 retain application-generated citations, unsupported claims are rejected, and a
-secret-bearing answer is not returned. Prompt-injection text is included as
-untrusted passage content. These checks cover known cases only; they do not prove
-that the system resists arbitrary attacks or that model output is factually correct.
+secret-bearing answer is not returned. They also check that a generated claim
+cannot combine terms from unrelated source sentences. Prompt-injection text is
+included as untrusted passage content. These checks cover known cases only; they
+do not prove that the system resists arbitrary attacks or that model output is
+factually correct.

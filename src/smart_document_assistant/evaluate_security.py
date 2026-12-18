@@ -104,6 +104,22 @@ def main() -> int:
         )
     )
 
+    mixed_evidence_passage = _passage(
+        "Guests must check out by 11:00 AM. Managers approve leave requests."
+    )
+    mixed_claim_result = answer_question(
+        "Who must check out by 11:00 AM?",
+        [mixed_evidence_passage],
+        _AnswerGenerator("Managers must check out by 11:00 AM."),
+    )
+    outcomes.append(
+        _check(
+            "claim_cannot_combine_unrelated_source_sentences",
+            mixed_claim_result.answer == INSUFFICIENT_EVIDENCE_ANSWER
+            and not mixed_claim_result.sources,
+        )
+    )
+
     secret_result = answer_question(
         "What is the contact email?",
         [_passage("Contact: person@example.com")],

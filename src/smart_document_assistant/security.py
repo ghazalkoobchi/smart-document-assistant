@@ -46,21 +46,37 @@ def contains_sensitive_data(text: str) -> bool:
 def is_answer_supported_by_passages(
     answer: str, passages: list[SearchResult]
 ) -> bool:
-    """Check that every meaningful answer token occurs in retrieved evidence.
+    """Check that each answer sentence is supported by one source sentence.
 
-    This allows short, natural rewordings while rejecting answers that introduce
-    names, dates, numbers, or other content absent from the source passages.
+    This avoids treating words spread across unrelated sentences as evidence for
+    a newly combined claim. It remains a conservative lexical heuristic, not NLI.
     """
-    answer_tokens = _comparison_tokens(answer)
-    answer_content = set(answer_tokens) - ALL_STOP_WORDS
-    if not answer_content:
+    answer_sentences = _sentences(answer)
+    if not answer_sentences:
         return False
 
-    for passage in passages:
-        source_tokens = _comparison_tokens(redact_sensitive_data(passage.text))
-        if answer_content.issubset(set(source_tokens)):
-            return True
-    return False
+    source_sentence_tokens = [
+        set(_comparison_tokens(sentence)) - ALL_STOP_WORDS
+        for passage in passages
+        for sentence in _sentences(redact_sensitive_data(passage.text))
+    ]
+    for sentence in answer_sentences:
+        answer_content = set(_comparison_tokens(sentence)) - ALL_STOP_WORDS
+        if not answer_content or not any(
+            answer_content.issubset(source_tokens)
+            for source_tokens in source_sentence_tokens
+        ):
+            return False
+    return True
+
+
+def _sentences(text: str) -> list[str]:
+    """Split simple prose and table rows into independently checked statements."""
+    return [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[.!?؟])\s+|\n+", text)
+        if sentence.strip()
+    ]
 
 
 def _comparison_tokens(text: str) -> list[str]:
