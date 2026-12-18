@@ -30,8 +30,8 @@ from .openai_provider import OpenAIResponsesGenerator
 from .rag_service import RAGService
 from .retrieval import SQLiteDocumentIndex
 from .schemas import (
-    DocumentIngestRequest,
     DocumentDeleteResponse,
+    DocumentIngestRequest,
     DocumentSummary,
     HealthResponse,
     IngestResponse,

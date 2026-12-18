@@ -1,8 +1,8 @@
 """Optional local text embeddings used by semantic retrieval."""
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
-import os
 
 from .document_reader import normalize_text
 

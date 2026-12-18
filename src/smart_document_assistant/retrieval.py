@@ -1,14 +1,14 @@
 """In-memory and SQLite-backed lexical or local semantic indexes."""
 
+import logging
+import re
+import sqlite3
+import struct
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
-import logging
 from pathlib import Path
-import re
-import sqlite3
-import struct
 from typing import Protocol
 
 from .document_reader import (

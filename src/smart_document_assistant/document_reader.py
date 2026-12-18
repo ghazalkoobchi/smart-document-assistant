@@ -1,12 +1,12 @@
 """Local document discovery, chunking, and lexical retrieval."""
 
-from dataclasses import dataclass
 import csv
+import re
+import unicodedata
+from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO, StringIO
 from pathlib import Path
-import re
-import unicodedata
 from zipfile import BadZipFile, ZipFile
 
 TEXT_EXTENSIONS = {".md", ".txt"}
