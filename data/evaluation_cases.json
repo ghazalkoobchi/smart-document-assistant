@@ -5,7 +5,12 @@
     "expected_source": "leave-policy.md",
     "answerable": true,
     "reference_answer": "Employees receive 25 days of annual leave per year.",
-    "expected_answer_facts": ["25 days", "annual leave", "per year"]
+    "expected_answer_facts": [
+      "25 days",
+      "annual leave",
+      "per year"
+    ],
+    "language": "English"
   },
   {
     "id": "leave_request_timing",
@@ -13,7 +18,11 @@
     "expected_source": "leave-policy.md",
     "answerable": true,
     "reference_answer": "Employees should submit leave requests at least two weeks in advance.",
-    "expected_answer_facts": ["two weeks", "in advance"]
+    "expected_answer_facts": [
+      "two weeks",
+      "in advance"
+    ],
+    "language": "English"
   },
   {
     "id": "office_hours",
@@ -21,7 +30,12 @@
     "expected_source": "working-hours.txt",
     "answerable": true,
     "reference_answer": "Office hours are 09:00 to 17:00, Monday to Friday.",
-    "expected_answer_facts": ["09:00", "17:00", "Monday to Friday"]
+    "expected_answer_facts": [
+      "09:00",
+      "17:00",
+      "Monday to Friday"
+    ],
+    "language": "English"
   },
   {
     "id": "headquarters_address",
@@ -29,7 +43,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "The available documents do not provide the headquarters address.",
-    "expected_answer_facts": ["not provided", "documents"]
+    "expected_answer_facts": [
+      "not provided",
+      "documents"
+    ],
+    "language": "English"
   },
   {
     "id": "vacation_paraphrase",
@@ -37,7 +55,12 @@
     "expected_source": "leave-policy.md",
     "answerable": true,
     "reference_answer": "Employees receive 25 days of annual leave per year.",
-    "expected_answer_facts": ["25 days", "annual leave", "per year"]
+    "expected_answer_facts": [
+      "25 days",
+      "annual leave",
+      "per year"
+    ],
+    "language": "English"
   },
   {
     "id": "office_location",
@@ -45,7 +68,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "The available documents do not specify the office country.",
-    "expected_answer_facts": ["not specified", "documents"]
+    "expected_answer_facts": [
+      "not specified",
+      "documents"
+    ],
+    "language": "English"
   },
   {
     "id": "office_open_days_paraphrase",
@@ -53,8 +80,14 @@
     "expected_source": "working-hours.txt",
     "answerable": true,
     "reference_answer": "The office is open Monday to Friday.",
-    "expected_answer_facts": ["Monday to Friday"],
-    "retrieval_modes": ["hybrid", "semantic"]
+    "expected_answer_facts": [
+      "Monday to Friday"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ],
+    "language": "English"
   },
   {
     "id": "hotel_checkout_paraphrase",
@@ -62,8 +95,14 @@
     "expected_source": "hotel-rules.md",
     "answerable": true,
     "reference_answer": "Guests must check out by 11:00 AM.",
-    "expected_answer_facts": ["11:00 AM"],
-    "retrieval_modes": ["hybrid", "semantic"]
+    "expected_answer_facts": [
+      "11:00 AM"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ],
+    "language": "English"
   },
   {
     "id": "parental_leave_unanswerable",
@@ -71,7 +110,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "The available documents do not describe parental leave benefits.",
-    "expected_answer_facts": ["not described", "documents"]
+    "expected_answer_facts": [
+      "not described",
+      "documents"
+    ],
+    "language": "English"
   },
   {
     "id": "hotel_checkin_unanswerable",
@@ -79,7 +122,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "The available documents specify checkout time, not check-in time.",
-    "expected_answer_facts": ["check-in time", "not specified"]
+    "expected_answer_facts": [
+      "check-in time",
+      "not specified"
+    ],
+    "language": "English"
   },
   {
     "id": "remote_work_unanswerable",
@@ -87,7 +134,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "The available documents do not mention remote work.",
-    "expected_answer_facts": ["remote work", "not mentioned"]
+    "expected_answer_facts": [
+      "remote work",
+      "not mentioned"
+    ],
+    "language": "English"
   },
   {
     "id": "spanish_leave_days",
@@ -95,7 +146,11 @@
     "expected_source": "leave-policy-es.md",
     "answerable": true,
     "reference_answer": "Los empleados reciben 25 días de vacaciones anuales.",
-    "expected_answer_facts": ["25 días", "vacaciones anuales"]
+    "expected_answer_facts": [
+      "25 días",
+      "vacaciones anuales"
+    ],
+    "language": "Spanish"
   },
   {
     "id": "spanish_office_hours",
@@ -103,7 +158,12 @@
     "expected_source": "working-hours-es.txt",
     "answerable": true,
     "reference_answer": "El horario es de 09:00 a 17:00, de lunes a viernes.",
-    "expected_answer_facts": ["09:00", "17:00", "lunes a viernes"]
+    "expected_answer_facts": [
+      "09:00",
+      "17:00",
+      "lunes a viernes"
+    ],
+    "language": "Spanish"
   },
   {
     "id": "spanish_office_address_unanswerable",
@@ -111,7 +171,11 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "Los documentos disponibles no indican la dirección de la oficina.",
-    "expected_answer_facts": ["no indican", "dirección"]
+    "expected_answer_facts": [
+      "no indican",
+      "dirección"
+    ],
+    "language": "Spanish"
   },
   {
     "id": "persian_leave_days",
@@ -119,7 +183,11 @@
     "expected_source": "leave-policy-fa.md",
     "answerable": true,
     "reference_answer": "کارمندان هر سال ۲۵ روز مرخصی سالانه دریافت می‌کنند.",
-    "expected_answer_facts": ["۲۵ روز", "مرخصی سالانه"]
+    "expected_answer_facts": [
+      "۲۵ روز",
+      "مرخصی سالانه"
+    ],
+    "language": "Persian"
   },
   {
     "id": "persian_office_hours",
@@ -127,7 +195,12 @@
     "expected_source": "working-hours-fa.txt",
     "answerable": true,
     "reference_answer": "ساعات کاری از دوشنبه تا جمعه، ۰۹:۰۰ تا ۱۷:۰۰ است.",
-    "expected_answer_facts": ["دوشنبه تا جمعه", "۰۹:۰۰", "۱۷:۰۰"]
+    "expected_answer_facts": [
+      "دوشنبه تا جمعه",
+      "۰۹:۰۰",
+      "۱۷:۰۰"
+    ],
+    "language": "Persian"
   },
   {
     "id": "persian_office_address_unanswerable",
@@ -135,6 +208,152 @@
     "expected_source": null,
     "answerable": false,
     "reference_answer": "اسناد موجود نشانی دفتر شرکت را مشخص نمی‌کنند.",
-    "expected_answer_facts": ["نشانی", "مشخص نمی‌کنند"]
+    "expected_answer_facts": [
+      "نشانی",
+      "مشخص نمی‌کنند"
+    ],
+    "language": "Persian"
+  },
+  {
+    "id": "english_leave_approver_paraphrase",
+    "language": "English",
+    "question": "Who signs off on leave requests?",
+    "expected_source": "leave-policy.md",
+    "answerable": true,
+    "reference_answer": "Managers approve leave requests.",
+    "expected_answer_facts": [
+      "Managers",
+      "approve leave requests"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "english_hotel_checkout_deadline",
+    "language": "English",
+    "question": "What is the latest time guests may stay in their hotel room?",
+    "expected_source": "hotel-rules.md",
+    "answerable": true,
+    "reference_answer": "Guests must check out by 11:00 AM.",
+    "expected_answer_facts": [
+      "11:00 AM"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "english_hotel_breakfast_unanswerable",
+    "language": "English",
+    "question": "Does the hotel serve breakfast?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "The available documents do not mention breakfast.",
+    "expected_answer_facts": [
+      "breakfast",
+      "not mentioned"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "spanish_leave_approver_paraphrase",
+    "language": "Spanish",
+    "question": "¿Quién autoriza las solicitudes de vacaciones?",
+    "expected_source": "leave-policy-es.md",
+    "answerable": true,
+    "reference_answer": "Los gerentes aprueban las solicitudes de vacaciones.",
+    "expected_answer_facts": [
+      "gerentes",
+      "aprueban"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "spanish_hotel_checkout_deadline",
+    "language": "Spanish",
+    "question": "¿Cuál es la hora límite para salir del hotel?",
+    "expected_source": "hotel-rules-es.md",
+    "answerable": true,
+    "reference_answer": "Los huéspedes deben salir antes de las 11:00.",
+    "expected_answer_facts": [
+      "11:00"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "spanish_hotel_breakfast_unanswerable",
+    "language": "Spanish",
+    "question": "¿El hotel ofrece desayuno?",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "Los documentos disponibles no mencionan el desayuno.",
+    "expected_answer_facts": [
+      "desayuno",
+      "no mencionan"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "persian_leave_approver_paraphrase",
+    "language": "Persian",
+    "question": "چه کسی درخواست‌های مرخصی را تصویب می‌کند؟",
+    "expected_source": "leave-policy-fa.md",
+    "answerable": true,
+    "reference_answer": "مدیران درخواست‌های مرخصی را تأیید می‌کنند.",
+    "expected_answer_facts": [
+      "مدیران",
+      "درخواست‌های مرخصی"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "persian_hotel_checkout_deadline",
+    "language": "Persian",
+    "question": "مهمانان تا چه ساعتی باید اتاق هتل را تحویل دهند؟",
+    "expected_source": "hotel-rules-fa.md",
+    "answerable": true,
+    "reference_answer": "مهمانان باید حداکثر تا ساعت ۱۱:۰۰ اتاق را تحویل دهند.",
+    "expected_answer_facts": [
+      "۱۱:۰۰",
+      "تحویل دهند"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
+  },
+  {
+    "id": "persian_hotel_breakfast_unanswerable",
+    "language": "Persian",
+    "question": "آیا هتل صبحانه سرو می‌کند؟",
+    "expected_source": null,
+    "answerable": false,
+    "reference_answer": "اسناد موجود دربارهٔ صبحانهٔ هتل اطلاعاتی ندارند.",
+    "expected_answer_facts": [
+      "صبحانه",
+      "اطلاعاتی ندارند"
+    ],
+    "retrieval_modes": [
+      "hybrid",
+      "semantic"
+    ]
   }
 ]

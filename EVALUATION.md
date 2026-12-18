@@ -16,6 +16,10 @@ downloadable embedding model.
 The sample corpus now includes English, Spanish, and Persian documents. The
 multilingual model is downloaded separately on first semantic or hybrid startup;
 keyword mode does not need it.
+Each case declares its language so the report can show source recall, abstention,
+and overall results separately for English, Spanish, and Persian. The current
+set adds paraphrased leave-approval and hotel-checkout questions plus unsupported
+breakfast questions in each language; it remains a compact development corpus.
 Cases can declare `retrieval_modes` when they specifically measure semantic
 paraphrase handling; the evaluator skips those cases in keyword mode and reports
 the skipped count so that the denominators remain clear.
@@ -26,6 +30,7 @@ It reports:
 - Mean reciprocal rank for the first chunk from the expected source.
 - Top-one correctness and false positives on unsupported questions.
 - Average local indexed-search latency. This is a small local measurement, not a production benchmark.
+- Per-language source recall, abstention, and overall pass counts.
 
 Expected-source recall asks whether the expected source appears anywhere in the top
 three. Mean reciprocal rank also rewards placing its first relevant chunk closer

@@ -5,6 +5,7 @@ A small Python application that extracts and searches local Markdown, plain-text
 ## Current capabilities
 
 - Reads UTF-8 `.md`, `.txt`, `.csv`, and `.tsv` files, text-based `.pdf` files, `.docx` files, and `.xls`/`.xlsx` workbooks from `data/documents/` in English, Spanish, and Persian.
+- Detects comma or semicolon delimiters in CSV files and reads tab-delimited TSV files as text.
 - Enforces a 1 MB upload limit and extracts PDF text layers, DOCX paragraphs/tables, and visible XLSX worksheet cells locally.
 - Splits text into overlapping word-based chunks and retains stable document and chunk identifiers.
 - Stores prepared document chunks in a local SQLite index and synchronizes it with source files at startup.
@@ -58,7 +59,7 @@ The existing lexical mode is unchanged unless you opt in. Semantic retrieval use
 .\.venv\Scripts\python.exe -m pip install -e ".[semantic]"
 ```
 
-Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first semantic-mode startup needs network access. The repository includes small English, Spanish, and Persian sample documents and an offline evaluation set for all three languages. Semantic-only retrieval currently uses a cosine cutoff of `0.55`; hybrid retrieval admits semantic-only candidates at `0.56` and combines capped lexical overlap and cosine similarity equally. Hotel check-in/check-out contradictions are filtered across the three sample languages. These are development heuristics, not calibrated confidence values; review evaluation results before making quality claims.
+Set `RETRIEVAL_MODE=hybrid` to combine lexical and semantic ranking, or `RETRIEVAL_MODE=semantic` to rank by semantic similarity alone. The default is `keyword`. `EMBEDDING_MODEL` defaults to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; `FASTEMBED_CACHE_PATH` can point to a local model cache. The model is downloaded on first use, so that first semantic-mode startup needs network access. The repository includes small English, Spanish, and Persian sample documents and an offline evaluation set for all three languages. Semantic-only retrieval uses a cosine cutoff of `0.58`, with a lower `0.48` cutoff for candidates that also meet the lexical relevance floor; hybrid retrieval admits semantic-only candidates at `0.58` and combines capped lexical overlap and cosine similarity equally. Hotel check-in/check-out contradictions are filtered across the three sample languages. These are development heuristics, not calibrated confidence values; review evaluation results before making quality claims.
 
 ## Run the API
 

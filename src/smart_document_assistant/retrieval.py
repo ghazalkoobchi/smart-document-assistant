@@ -26,8 +26,9 @@ from .document_reader import (
     split_into_chunks,
 )
 
-MINIMUM_SEMANTIC_SCORE = 0.55
-MINIMUM_HYBRID_SEMANTIC_SCORE = 0.56
+MINIMUM_SEMANTIC_SCORE = 0.58
+MINIMUM_SEMANTIC_WITH_LEXICAL_SUPPORT = 0.48
+MINIMUM_HYBRID_SEMANTIC_SCORE = 0.58
 logger = logging.getLogger(__name__)
 _STAY_ACTION_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "checkin": tuple(
@@ -218,7 +219,13 @@ class InMemoryDocumentIndex:
             )
             if self._retrieval_mode == "keyword" and score < MINIMUM_RELEVANCE_SCORE:
                 continue
-            if self._retrieval_mode == "semantic" and semantic_score < MINIMUM_SEMANTIC_SCORE:
+            if self._retrieval_mode == "semantic" and (
+                semantic_score < MINIMUM_SEMANTIC_SCORE
+                and (
+                    score < MINIMUM_RELEVANCE_SCORE
+                    or semantic_score < MINIMUM_SEMANTIC_WITH_LEXICAL_SUPPORT
+                )
+            ):
                 continue
             if (
                 self._retrieval_mode == "hybrid"
@@ -520,7 +527,13 @@ class SQLiteDocumentIndex:
             )
             if self._retrieval_mode == "keyword" and score < MINIMUM_RELEVANCE_SCORE:
                 continue
-            if self._retrieval_mode == "semantic" and semantic_score < MINIMUM_SEMANTIC_SCORE:
+            if self._retrieval_mode == "semantic" and (
+                semantic_score < MINIMUM_SEMANTIC_SCORE
+                and (
+                    score < MINIMUM_RELEVANCE_SCORE
+                    or semantic_score < MINIMUM_SEMANTIC_WITH_LEXICAL_SUPPORT
+                )
+            ):
                 continue
             if (
                 self._retrieval_mode == "hybrid"

@@ -13,6 +13,7 @@ from .retrieval import InMemoryDocumentIndex
 
 class EvaluationCase(TypedDict):
     id: str
+    language: str
     question: str
     expected_source: str | None
     answerable: bool
@@ -162,6 +163,39 @@ def main() -> int:
     )
     print(f"Average indexed-search latency: {average_latency:.2f} ms")
     print(f"Overall: {passed_cases}/{len(cases)} cases passed.")
+
+    print("\nBy language:")
+    for language in dict.fromkeys(case["language"] for case in cases):
+        language_cases = [case for case in cases if case["language"] == language]
+        language_results = [
+            result
+            for case, result in zip(cases, results)
+            if case["language"] == language
+        ]
+        language_answerable = [
+            (case, result)
+            for case, result in zip(language_cases, language_results)
+            if case["answerable"]
+        ]
+        language_unanswerable = [
+            (case, result)
+            for case, result in zip(language_cases, language_results)
+            if not case["answerable"]
+        ]
+        language_source_hits = sum(
+            result.passed for _, result in language_answerable
+        )
+        language_abstentions = sum(
+            result.passed for _, result in language_unanswerable
+        )
+        language_passes = sum(result.passed for result in language_results)
+        print(
+            f"  {language}: source recall@{TOP_K} "
+            f"{language_source_hits}/{len(language_answerable)}, "
+            f"abstention {language_abstentions}/"
+            f"{len(language_unanswerable)}, "
+            f"overall {language_passes}/{len(language_cases)}"
+        )
     return 0 if passed_cases == len(cases) else 1
 
 

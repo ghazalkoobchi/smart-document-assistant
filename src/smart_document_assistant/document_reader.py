@@ -41,7 +41,10 @@ QUERY_SYNONYMS = {
     "holidays": {"leave"},
     "granted": {"receive", "received"},
 }
-QUERY_PHRASE_SYNONYMS = {("time", "off"): {"leave"}}
+QUERY_PHRASE_SYNONYMS = {
+    ("time", "off"): {"leave"},
+    ("stay", "hotel", "room"): {"check out"},
+}
 
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "do", "does",
@@ -188,7 +191,15 @@ def _extract_delimited_text(extension: str, content: bytes) -> str:
     except UnicodeDecodeError as exc:
         raise ValueError("CSV and TSV documents must use UTF-8 encoding") from exc
 
-    delimiter = "\t" if extension == ".tsv" else ","
+    if extension == ".tsv":
+        delimiter = "\t"
+    else:
+        try:
+            delimiter = csv.Sniffer().sniff(
+                decoded[:8_192], delimiters=",;"
+            ).delimiter
+        except csv.Error:
+            delimiter = ","
     try:
         rows = csv.reader(StringIO(decoded, newline=""), delimiter=delimiter, strict=True)
         output: list[str] = []
