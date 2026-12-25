@@ -14,11 +14,12 @@ from smart_document_assistant.document_reader import (
 def test_find_documents_returns_supported_files_in_name_order(tmp_path: Path) -> None:
     (tmp_path / "z-last.txt").write_text("last", encoding="utf-8")
     (tmp_path / "a-first.MD").write_text("first", encoding="utf-8")
-    (tmp_path / "ignored.csv").write_text("ignored", encoding="utf-8")
+    (tmp_path / "supported.csv").write_text("name,team\nAva,Support", encoding="utf-8")
     (tmp_path / "nested").mkdir()
 
     assert [path.name for path in find_documents(tmp_path)] == [
         "a-first.MD",
+        "supported.csv",
         "z-last.txt",
     ]
 
@@ -28,11 +29,26 @@ def test_find_documents_returns_empty_for_missing_directory(tmp_path: Path) -> N
 
 
 def test_load_document_rejects_unsupported_extension(tmp_path: Path) -> None:
-    document = tmp_path / "notes.csv"
+    document = tmp_path / "notes.doc"
     document.write_text("not supported", encoding="utf-8")
 
     with pytest.raises(ValueError, match="Unsupported document type"):
         load_document(document)
+
+
+def test_load_document_reads_semicolon_delimited_csv(tmp_path: Path) -> None:
+    document = tmp_path / "leave-summary.csv"
+    document.write_text(
+        "Employee;Leave days\nAva;25\n",
+        encoding="utf-8",
+    )
+
+    text = load_document(document)
+
+    assert "Employee" in text
+    assert "Leave days" in text
+    assert "Ava" in text
+    assert "25" in text
 
 
 def test_split_into_chunks_applies_overlap() -> None:
