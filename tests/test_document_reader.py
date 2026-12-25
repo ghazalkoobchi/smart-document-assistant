@@ -51,6 +51,21 @@ def test_load_document_reads_semicolon_delimited_csv(tmp_path: Path) -> None:
     assert "25" in text
 
 
+def test_load_document_reads_tab_delimited_tsv(tmp_path: Path) -> None:
+    document = tmp_path / "leave-summary.tsv"
+    document.write_text(
+        "Employee\tLeave days\nAva\t25\n",
+        encoding="utf-8",
+    )
+
+    text = load_document(document)
+
+    assert "Employee" in text
+    assert "Leave days" in text
+    assert "Ava" in text
+    assert "25" in text
+
+
 def test_split_into_chunks_applies_overlap() -> None:
     chunks = split_into_chunks(
         "one two three four five six",

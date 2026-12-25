@@ -1,7 +1,9 @@
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 from smart_document_assistant.api import create_app
 from smart_document_assistant.config import Settings
@@ -90,6 +92,41 @@ def test_ingest_list_and_question_flow(client: TestClient) -> None:
     assert payload["matches"][0]["document_id"] == document_id
     assert payload["matches"][0]["chunk_id"]
     assert "11:00 AM" in payload["matches"][0]["text"]
+
+
+def test_upload_xlsx_document_and_search_its_cell_values(client: TestClient) -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Leave policy"
+    sheet.append(["Employee", "Annual leave days"])
+    sheet.append(["Ava", 25])
+    content = BytesIO()
+    workbook.save(content)
+    workbook.close()
+
+    upload_response = client.post(
+        "/documents/upload",
+        files={
+            "file": (
+                "leave-summary.xlsx",
+                content.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    assert upload_response.status_code == 201
+    assert upload_response.json()["filename"] == "leave-summary.xlsx"
+    question_response = client.post(
+        "/questions/ask",
+        json={"question": "How many annual leave days are available?"},
+    )
+
+    assert question_response.status_code == 200
+    matches = question_response.json()["matches"]
+    assert matches
+    assert matches[0]["source"] == "leave-summary.xlsx"
+    assert "25" in matches[0]["text"]
 
 
 def test_ingested_document_remains_searchable_after_app_restart(
