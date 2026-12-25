@@ -1,9 +1,12 @@
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from smart_document_assistant.document_reader import (
     document_id_for,
+    extract_document_text,
     find_documents,
     load_document,
     search_documents,
@@ -64,6 +67,70 @@ def test_load_document_reads_tab_delimited_tsv(tmp_path: Path) -> None:
     assert "Leave days" in text
     assert "Ava" in text
     assert "25" in text
+
+
+def test_extract_xls_text_reads_visible_cells_and_skips_hidden_sheets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeSheet:
+        def __init__(self, name: str, rows: list[list[object]], visibility: int) -> None:
+            self.name = name
+            self.rows = rows
+            self.visibility = visibility
+            self.nrows = len(rows)
+            self.ncols = max(map(len, rows))
+
+        def cell_value(self, row: int, column: int) -> object:
+            return self.rows[row][column]
+
+        def cell_type(self, row: int, column: int) -> int:
+            value = self.cell_value(row, column)
+            if isinstance(value, bool):
+                return 4
+            return 2 if value is not None else 0
+
+    class FakeWorkbook:
+        datemode = 0
+
+        def __init__(self) -> None:
+            self.sheets = [
+                FakeSheet(
+                    "Leave policy",
+                    [["Employee", "Annual leave days"], ["Ava", 25], ["Approved", True]],
+                    visibility=0,
+                ),
+                FakeSheet("Hidden notes", [["private note"]], visibility=1),
+            ]
+            self.released = False
+            self.nsheets = len(self.sheets)
+
+        def sheet_by_index(self, index: int) -> FakeSheet:
+            return self.sheets[index]
+
+        def release_resources(self) -> None:
+            self.released = True
+
+    workbook = FakeWorkbook()
+    fake_xlrd = SimpleNamespace(
+        XL_CELL_EMPTY=0,
+        XL_CELL_BLANK=6,
+        XL_CELL_DATE=3,
+        XL_CELL_BOOLEAN=4,
+        XL_CELL_ERROR=5,
+        biffh=SimpleNamespace(error_text_from_code={}),
+        open_workbook=lambda **kwargs: workbook,
+        xldate_as_datetime=lambda value, datemode: None,
+    )
+    monkeypatch.setitem(sys.modules, "xlrd", fake_xlrd)
+
+    text = extract_document_text("leave-summary.xls", b"workbook bytes")
+
+    assert "Sheet 'Leave policy' column headers" in text
+    assert "Ava" in text
+    assert "25" in text
+    assert "true" in text
+    assert "Hidden notes" not in text
+    assert workbook.released is True
 
 
 def test_split_into_chunks_applies_overlap() -> None:
